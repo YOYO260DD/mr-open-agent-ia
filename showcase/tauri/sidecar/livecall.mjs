@@ -60,7 +60,7 @@ const frameLevel = (data) => {
  * the tools and what they returned), for the memory pass Classic runs when a conversation ends; only when he said
  * enough (MIN_LEARN_CHARS), and never when the app quits.
  */
-export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, echoGate = null, now = Date.now }) {
+export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, replied = () => {}, holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, echoGate = null, now = Date.now }) {
   let brain = null, call = 0, capturing = false, opening = false;
   let ready = false, pending = []; // ready: the call is up; pending: crops waiting for it
   let turn = null; // her reply on screen: { shown, speech }
@@ -156,7 +156,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
           ui({ kind: 'agent', e: { type: 'text', text: e.text.slice(turn.shown.length) } });
           turn.shown = e.text;
         }
-        if (e.done) endTurn();
+        if (e.done) { endTurn(); replied(); }
         return;
       case 'tool':
         log('tool', toolLog({ turn: request, id: e.id, name: e.name, args: e.args }));

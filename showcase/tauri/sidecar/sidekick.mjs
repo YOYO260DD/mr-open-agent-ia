@@ -1471,6 +1471,8 @@ const liveCall = createLiveCall({
   toClassic: () => switchVoiceMode('classic'),
   hangUpHint: () => (HOTKEYS_OK ? `parle ou écris · ${talkWords()} ou Échap pour raccrocher` : 'parle ou écris'),
   newTurn: startRequest,
+  // Her reply is done: the typing field comes back so they can go on by writing (the mic stays open in the call).
+  replied: () => { if (!barAsk && !onboarding) typeToAsk().catch((e) => console.error('ask', e)); },
   echoGate: process.platform === 'win32' ? ECHO_GATE : null, // no echo cancellation on the Windows mic
   log: logLine,
   inkStarted: (id, seg) => ink.started(id, seg),
