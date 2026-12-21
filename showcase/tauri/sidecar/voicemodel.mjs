@@ -10,10 +10,10 @@ import { dataPaths } from './datadir.mjs';
 
 export const MODEL = {
   id: 'parakeet-tdt-0.6b-v3-int8',
-  base: 'https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/',
+  base: 'https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/2b137ccbd5ba5421c1e1391a227af0ab94a9beb5/',
   files: [
-    { name: 'encoder-model.int8.onnx', size: 652183999, sha256: '6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09' },
-    { name: 'decoder_joint-model.int8.onnx', size: 18202004, sha256: 'eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70' },
+    { name: 'encoder-model.int8.onnx', size: 636386400, sha256: 'e8d4ad9e39f32d3fa75d7b688bd125fb9e4e471f84ef633254d8407982c80642' },
+    { name: 'decoder_joint-model.int8.onnx', size: 23543873, sha256: 'd72f8bc415771d70a03ce0bc5cb4d585ea1affb38d6c8177b44552915e5863b6' },
     { name: 'vocab.txt', size: 93939, sha256: 'd58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d' },
   ],
 };
@@ -103,7 +103,7 @@ export async function downloadModel(dir, { model = MODEL, onProgress = () => {},
         break;
       } catch (e) {
         if (signal?.aborted || e.name === 'AbortError') throw fail('aborted', 'Download stopped.');
-        if (attempt >= retries) throw e.code === 'checksum' ? e : fail('network', `Couldn't download the voice model (${e.message}).`);
+        if (attempt >= retries) throw e.code === 'checksum' ? e : fail('network', `Impossible de télécharger le modèle vocal (${e.message}).`);
         await new Promise((r) => setTimeout(r, retryDelay * (attempt + 1)));
       }
     }

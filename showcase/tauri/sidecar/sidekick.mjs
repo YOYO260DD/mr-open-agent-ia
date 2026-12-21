@@ -2553,7 +2553,7 @@ async function typeToAsk({ interrupt = false, value = '' } = {}) {
   if (VOICE_ON()) speech.prewarm(); // the reply may be spoken: its socket opens while they type
   frontSoon = { at: Date.now(), p: whereNow() }; // and the front window, as for talking
   const ctl = barAsk = new AbortController();
-  const text = await ask({ placeholder: 'Ask me anything…', bar: true, ...(value ? { value } : {}) }, ctl.signal);
+  const text = await ask({ placeholder: 'Demande-moi ce que tu veux…', bar: true, ...(value ? { value } : {}) }, ctl.signal);
   if (barAsk === ctl) barAsk = null;
   // An open Live call takes what was typed as a turn of the call; otherwise a Classic request.
   if (text?.trim() && !liveCall.typed(text.trim())) enqueue(text.trim(), { interrupt });
@@ -3104,7 +3104,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     logLine('auto_listen', { turn: m.turn });
     send({ type: 'listen', wait: autoListenOn() ? listenSecs() : 8 });
   }
-  else if (m.type === 'reply_said') { if (!busy) { holdWake(false); saidPending = false; clearTimeout(saidCap); stir(); } }
+  else if (m.type === 'reply_said') { if (!busy) { holdWake(false); saidPending = false; clearTimeout(saidCap); stir(); // Classic: the reply is done, so they can go on: the typing field comes back (auto-listen keeps the mic for questions).
+    if (voiceModeOf(config) !== 'live' && !barAsk && !onboarding && !autoTurn && !intro) typeToAsk().catch((e) => console.error('ask', e)); } }
   else if (m.type === 'listen_cancel') { autoTurn = null; send({ type: 'listen_cancel' }); } // Esc while the mic is on
   // A link clicked on the research card: web and mail links only.
   else if (m.type === 'open_link') { const v = checkLink(m.url); if (v.level === SAFE) openUrl(String(m.url)); else console.error('open_link blocked:', v.reason); }

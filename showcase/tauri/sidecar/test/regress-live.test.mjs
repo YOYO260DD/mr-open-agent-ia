@@ -68,8 +68,8 @@ await cp('CP-1 Live call opens, answers a text turn with text and voice, and han
   const { t, call, uis, sends, logs, open } = liveCall();
   const s = await open();
   assert.equal(call.open, true);
-  assert.deepEqual(uis[0], { kind: 'live', state: 'connecting', hint: 'Live · Connecting…' });
-  assert.deepEqual(uis.find((m) => m.state === 'listening'), { kind: 'live', state: 'listening', hint: 'Live · Listening… Tap to hang up' });
+  assert.deepEqual(uis[0], { kind: 'live', state: 'connecting', hint: 'Live · Connexion…' });
+  assert.deepEqual(uis.find((m) => m.state === 'listening'), { kind: 'live', state: 'listening', hint: 'Live · J’écoute… Tap to hang up' });
   assert.deepEqual(sends, [{ type: 'live_capture', on: true }], 'the mic starts once the call is listening');
   assert.equal(s.params.config.systemInstruction.includes('You are Jarvis.'), true, 'her prompt is Jarvis\'s');
   // Their turn (typed as text into the call), then her reply: caption text and a chunk of voice, then turn complete.
@@ -380,7 +380,7 @@ const callSetup = ({ makeBrain, answer = null, tools = [], holdMs } = {}) => {
   await call.toggle();
   await until(() => asks.length === 1);
   assert.equal(asks[0].placeholder, liveErrorText('network'));
-  assert.deepEqual(asks[0].choices, [SWITCH_TO_CLASSIC, 'Not now']);
+  assert.deepEqual(asks[0].choices, [SWITCH_TO_CLASSIC, 'Pas maintenant']);
   assert.deepEqual(switched, ['classic'], 'yes switches to Classic');
   assert.equal(call.open, false);
   assert.deepEqual(uis.at(-1), { kind: 'live', state: 'closed' });
@@ -389,7 +389,7 @@ const callSetup = ({ makeBrain, answer = null, tools = [], holdMs } = {}) => {
 { // An unknown failure reason gets the general "dropped" words, never undefined.
   assert.equal(liveErrorText('weird'), liveErrorText('dropped'));
   assert.equal(liveErrorText(undefined), liveErrorText('dropped'));
-  assert.ok(liveErrorText('dropped').includes('Classic'));
+  assert.ok(liveErrorText('dropped').includes('classique'));
 }
 
 { // A dropped call (no resumption handle) hangs up, logs the error and offers Classic; "Not now" keeps Live.

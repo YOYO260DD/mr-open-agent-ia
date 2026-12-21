@@ -10,20 +10,20 @@
 import { toolLog } from './safety.mjs';
 
 const ERRORS = {
-  key: 'Live mode needs a Gemini key. Add one on the Voice page in Settings, or switch to Classic.',
-  quota: 'Gemini Live is out of quota for now. Switch to Classic to keep talking?',
-  network: "I couldn't reach Gemini Live. Check the internet, or switch to Classic.",
-  dropped: 'The Live call dropped. Switch to Classic to keep talking?',
-  mic: "I can't use the microphone for the Live call. Switch to Classic?",
+  key: 'Le mode live a besoin d’une clé Gemini. Ajoute-la sur la page Voix des réglages, ou passe en mode classique.',
+  quota: 'Gemini Live a épuisé son quota pour le moment. Passer en mode classique pour continuer ?',
+  network: "Je n’arrive pas à joindre Gemini Live. Vérifie Internet, ou passe en mode classique.",
+  dropped: 'L’appel live a coupé. Passer en mode classique pour continuer ?',
+  mic: "Je n’arrive pas à utiliser le micro pour l’appel live. Passer en mode classique ?",
   // OpenAI Realtime (realtime.mjs). Key and quota end the call and go back to Local on their own (FALLBACK).
   rt_key: 'Ta clé OpenAI Realtime ne marche pas. Je repasse en mode Local ; change la clé sur la page Voix.',
   rt_quota: 'Ton compte OpenAI a atteint sa limite de dépenses. Je repasse en mode Local pour continuer à parler.',
   rt_network: "Je n'arrive pas à joindre OpenAI Realtime. Vérifie Internet, ou passe en mode Local.",
   rt_dropped: "L'appel OpenAI Realtime a coupé. Passer en mode Local pour continuer ?",
-  mic_permission: "macOS isn't letting me use the microphone for the Live call. Turn on Jarvis in the Privacy settings I just opened, or switch to Classic.",
+  mic_permission: "macOS m’empêche d’utiliser le micro pour l’appel live. Active Jarvis dans les réglages de confidentialité que je viens d’ouvrir, ou passe en mode classique.",
 };
 export const liveErrorText = (reason) => ERRORS[reason] ?? ERRORS.dropped;
-export const SWITCH_TO_CLASSIC = 'Switch to Classic';
+export const SWITCH_TO_CLASSIC = 'Passer en mode classique';
 // Reasons that switch to Classic without asking: retrying would fail the same way (bad key, spending limit hit).
 export const FALLBACK = new Set(['rt_key', 'rt_quota']);
 // ponytail: how long held draw marks wait for her voice before drawing anyway (a walkthrough step waiting for a click
@@ -123,7 +123,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
         if (e.state === 'closed') return; // closed() runs once, from hangUp or the error
         if (e.state !== 'connecting') { ready = true; for (const [d, m] of pending.splice(0)) brain?.pushImage(d, m); }
         if (e.state === 'listening') { capture(true); flushDraws(); if (turn && !speechId) endTurn(); }
-        if (e.state !== 'speaking') ui({ kind: 'live', state: e.state, hint: e.state === 'listening' ? `Live · Listening… ${typeof hangUpHint === 'function' ? hangUpHint() : hangUpHint}`.trim() : undefined });
+        if (e.state !== 'speaking') ui({ kind: 'live', state: e.state, hint: e.state === 'listening' ? `Live · J’écoute… ${typeof hangUpHint === 'function' ? hangUpHint() : hangUpHint}`.trim() : undefined });
         return;
       case 'audio':
         stats.voice++;
@@ -209,7 +209,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
   async function fail(reason, message) {
     if (brain) { hangUp(reason); log('live_error', { reason, message: String(message ?? '').slice(0, 200) }); }
     if (FALLBACK.has(reason)) { toClassic(); await ask({ placeholder: liveErrorText(reason), choices: ['OK'] }); return; }
-    const yes = await ask({ placeholder: liveErrorText(reason), choices: [SWITCH_TO_CLASSIC, 'Not now'] });
+    const yes = await ask({ placeholder: liveErrorText(reason), choices: [SWITCH_TO_CLASSIC, 'Pas maintenant'] });
     if (yes) toClassic();
   }
 
@@ -223,7 +223,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
       if (opening) return hangUp('tap');
       const me = ++call;
       opening = true;
-      ui({ kind: 'live', state: 'connecting', hint: 'Live · Connecting…' });
+      ui({ kind: 'live', state: 'connecting', hint: 'Live · Connexion…' });
       let b;
       try { b = await makeBrain((e) => onEvent(me, e)); } catch (err) {
         if (me !== call) return;

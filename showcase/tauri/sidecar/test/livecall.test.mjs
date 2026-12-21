@@ -174,15 +174,15 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
   assert.equal(call.open, false);
   assert.equal(asks.length, 1);
   assert.equal(asks[0].placeholder, liveErrorText('key'));
-  assert.match(asks[0].placeholder, /Gemini key/);
-  assert.deepEqual(asks[0].choices, ['Switch to Classic', 'Not now']);
+  assert.match(asks[0].placeholder, /clé Gemini/);
+  assert.deepEqual(asks[0].choices, ['Passer en mode classique', 'Pas maintenant']);
   assert.deepEqual(sends.filter((m) => m.type === 'live_capture').at(-1), { type: 'live_capture', on: false });
   assert.equal(uis.filter((m) => m.kind === 'live').at(-1).state, 'closed');
 }
 
 { // The mic card names the cause: a refused permission points to the Privacy settings, any other mic trouble stays general.
-  assert.match(liveErrorText('mic_permission'), /Privacy settings/);
-  assert.match(liveErrorText('mic_permission'), /Classic/);
+  assert.match(liveErrorText('mic_permission'), /réglages de confidentialité/);
+  assert.match(liveErrorText('mic_permission'), /classique/);
   assert.doesNotMatch(liveErrorText('mic'), /Privacy/);
 }
 
