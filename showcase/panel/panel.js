@@ -585,26 +585,26 @@
     // The accounts, then each local server (Ollama, LM Studio, the ones added) and the Add a server row.
     const servers = state.localServers ?? [];
     if (ui.addSent != null && servers.length > ui.addSent) { ui.addSent = null; ui.add = { label: '', url: '', key: '', images: false }; if (ui.key === ADD) ui.key = null; }
-    const accounts = [...state.providers.filter((p) => p.id !== 'local' && (p.on || p.method)), ...servers.map((x) => ({ ...x, server: true })), { id: ADD, add: true }];
-    const { box, nav } = paged('accounts', accounts, (p) => (p.add ? addServerRow() : p.server ? serverRow(p) : el('li', { className: `acct${ui.key === p.id ? ' open' : ''}` },
+    // Only what's connected is listed (a small table: name, type, status, its buttons); the rest is picked from the
+    // two menus above it, a sign-in or a key, like the model menu.
+    const accounts = [...state.providers.filter((p) => p.id !== 'local' && p.on), ...servers.filter((x) => x.on || x.custom).map((x) => ({ ...x, server: true }))];
+    const kindOf = (p) => (p.server ? 'Serveur local' : p.signedIn && !p.keySaved ? 'Compte' : 'Clé API');
+    const { box, nav } = paged('accounts', accounts, (p) => (p.server ? serverRow(p, kindOf(p)) : el('li', { className: `acct${ui.key === p.id ? ' open' : ''}` },
       el('div', { className: 'setting' },
-        // Connected: a lit dot by the name, its word in a tooltip (and for screen readers).
-        el('span', { className: 'acct-name' }, p.label, p.on ? el('span', { className: 'led on', role: 'img', 'aria-label': p.method === 'local' ? 'Connecté' : 'Compte connecté', 'data-tip': p.method === 'local' ? 'Connecté' : 'Compte connecté' }) : null),
-        p.on ? el('span', { className: 'row-btns' },
+        el('span', { className: 'acct-name' }, p.label, el('span', { className: 'led on', role: 'img', 'aria-label': 'Connecté', 'data-tip': 'Connecté' }), el('small', { className: 'acct-kind', textContent: kindOf(p) })),
+        el('span', { className: 'row-btns' },
           p.key ? changeKey(p) : null,
-          ui.key === p.id ? null : armed(p.signedIn && !p.keySaved ? 'Se déconnecter' : 'Retirer', 'Confirmer', `signout:${p.id}`, `signout:${p.id}`, `Retirer ${p.label} de Jarvis`))
-          : state.loggingIn === p.id ? el('span', { className: 'waiting', textContent: 'Connexion…' })
-          : p.method === 'oauth' ? (p.key ? el('span', { className: 'links' }, signIn(p), addKey(p)) : signIn(p))
-          : addKey(p)),
-      p.method === 'key' || p.key ? keyForm(p.id, p.label, (key, kind) => send({ type: 'panel_key', provider: p.id, kind, key }), p.kinds) : null)),
-    { label: 'Comptes', pin: accounts.findIndex((p) => p.id === ui.key) });
+          ui.key === p.id ? null : armed(p.signedIn && !p.keySaved ? 'Se déconnecter' : 'Retirer', 'Confirmer', `signout:${p.id}`, `signout:${p.id}`, `Retirer ${p.label} de Jarvis`))),
+      p.key ? keyForm(p.id, p.label, (key, kind) => send({ type: 'panel_key', provider: p.id, kind, key }), p.kinds) : null)),
+    { label: 'Comptes connectés', empty: 'Rien de connecté pour l’instant. Choisis un compte ou ajoute une clé ci-dessus.', pin: accounts.findIndex((p) => p.id === ui.key) });
+    const pickers = accountPickers(servers);
     // Tabs, so each part fits the window: the model you talk to, hybrid models, subagents, backups and the accounts. The
     // middle three need a signed-in account; with none, the page opens on Accounts.
     const hybrid = hybridGroup(), crew = subagentGroup(), backups = fallbackGroup();
     const tabs = [['default', 'Par défaut'], hybrid ? ['hybrid', 'Hybride'] : null, crew ? ['crew', 'Sous-agents'] : null, backups ? ['backups', 'Secours'] : null, ['accounts', 'Comptes']].filter(Boolean);
     const t = pageTab('model', tabs, on.length ? 'default' : 'accounts');
     const head = el('div', { className: 'mhead' }, tabRow('Modèle', 'model-panel', tabs, t, (id) => { ui.tabs.model = id; }));
-    if (t === 'accounts') return [head, tabPanel('model-panel', t, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('p', { textContent: 'Connecte-toi pour utiliser leurs modèles.' })), box)), foot(null, nav)];
+    if (t === 'accounts') return [head, tabPanel('model-panel', t, pickers, el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('h2', { textContent: 'Connectés' })), box)), foot(null, nav)];
     return [head, tabPanel('model-panel', t, ...(t === 'hybrid' ? [hybrid] : t === 'crew' ? [crew] : t === 'backups' ? [backups] : [group(null, 'Quelle IA te répond.', null,
       select ?? el('p', { className: 'empty', textContent: 'Connecte-toi d’abord dans l’onglet Comptes.' }),
       effortRow('default', model, true),
@@ -685,15 +685,36 @@
           crewSelect(c, hybridOn ? 'Suivre l’hybride' : 'Désactivé', sa.codex)),
         c.value ? effortRow(`sub_${c.id}`, c.value) : null)) : null);
   }
+  // The two menus of the Accounts tab: sign in to an account (or connect a local server), or add an API key. Picking a
+  // sign-in starts it at once; picking a key provider opens its key field (and its kinds) right under the menu.
+  function accountPickers(servers) {
+    const off = state.providers.filter((p) => p.id !== 'local' && !p.on);
+    const oauth = off.filter((p) => p.method === 'oauth'), keyed = off.filter((p) => p.method === 'key' || p.key);
+    const idle = servers.filter((x) => !x.on && !x.custom);
+    const menu = (aria, k, first, groups, onpick) => el('span', { className: 'px field select' },
+      el('select', { 'aria-label': aria, 'data-k': k, disabled: !!state.loggingIn, on: { change: (e) => { const v = e.target.value; if (v) onpick(v); } } },
+        el('option', { value: '', textContent: first, selected: true }),
+        groups.filter(([, list]) => list.length).map(([label, list]) => el('optgroup', { label }, list.map(([v, text]) => el('option', { value: v, textContent: text }))))));
+    const keyOpen = keyed.find((p) => p.id === ui.key);
+    return el('div', { className: 'group' },
+      el('div', { className: 'ghead' }, el('p', { textContent: 'Connecte-toi pour utiliser leurs modèles.' })),
+      el('div', { className: 'setting' }, el('span', {}, 'Compte', el('small', { textContent: state.loggingIn ? `Connexion à ${state.providers.find((p) => p.id === state.loggingIn)?.label ?? ''}…` : 'Ton abonnement, sans clé' })),
+        menu('Se connecter avec un compte', 'pick-account', 'Choisir un compte…', [['Comptes', oauth.map((p) => [`login:${p.id}`, p.label])], ['Sur cet ordinateur', [...idle.map((x) => [`local:connect:${x.id}`, x.label]), [ADD, 'Autre serveur…']]]],
+          (v) => (v === ADD ? toggleKey(ADD) : act(v)))),
+      el('div', { className: 'setting' }, el('span', {}, 'Clé API', el('small', { textContent: `Gardée ${where()}` })),
+        menu('Ajouter une clé API', 'pick-key', 'Choisir un fournisseur…', [['Fournisseurs', keyed.map((p) => [p.id, p.label])]], (v) => { ui.key = null; toggleKey(v); })),
+      keyOpen ? keyForm(keyOpen.id, keyOpen.label, (key, kind) => send({ type: 'panel_key', provider: keyOpen.id, kind, key }), keyOpen.kinds) : null,
+      ui.key === ADD ? el('ul', { className: 'list' }, addServerRow()) : null);
+  }
   // A local server: connected (a lit dot) or not, its address if it was added, and why its models aren't in the
   // Model menu (not running, or none can see images). Ollama and LM Studio disconnect; added ones are removed.
-  function serverRow(x) {
+  function serverRow(x, kind = null) {
     const remove = armed(x.custom ? 'Retirer' : 'Déconnecter', 'Confirmer', `local:remove:${x.id}`, `local:remove:${x.id}`, `${x.custom ? 'Retirer' : 'Déconnecter'} ${x.label}`);
     return el('li', { className: 'acct' },
       el('div', { className: 'setting' },
         // An added server's address is in its name's tooltip, so every row stays one line.
         el('span', { className: 'acct-name' }, el('span', { className: 'acct-label', 'data-tip': x.baseUrl ?? null, tabIndex: x.baseUrl ? 0 : null, 'aria-describedby': x.baseUrl ? `addr-${x.id}` : null }, x.label, x.baseUrl ? el('span', { className: 'sr-only', id: `addr-${x.id}`, textContent: x.baseUrl }) : null),
-          x.on ? el('span', { className: 'led on', role: 'img', 'aria-label': 'Connecté', 'data-tip': 'Connecté' }) : null),
+          x.on ? el('span', { className: 'led on', role: 'img', 'aria-label': 'Connecté', 'data-tip': 'Connecté' }) : null, kind ? el('small', { className: 'acct-kind', textContent: kind }) : null),
         el('span', { className: 'row-btns' }, x.on ? remove : x.custom ? el('span', { className: 'links' }, connect(x), remove) : connect(x))),
       x.note ? el('p', { className: 'empty note', textContent: x.note }) : null);
   }
@@ -776,56 +797,88 @@
     ];
   }
   const TTS_NAMES = { fish: 'Fish Audio', gemini: 'Gemini', voicestudio: 'VoiceStudio' };
-  function speakingPage() {
-    // The service that speaks, each with its own key: Fish Audio's voice is the look's and it has models to pick
-    // from; Gemini has a list of voices and two models; VoiceStudio runs on this computer and needs no key.
-    const tts = TTS_NAMES[state.tts] ? state.tts : 'fish', T = TTS_NAMES[tts], local = tts === 'voicestudio', hasKey = local || !!state[`${tts}Key`];
-    // Gemini can speak with the key the AI already has (the Model page), until the voice gets one of its own.
+  // Voice, in one page: first the mode (Local: the mic is turned into text on this computer, then the voice of your
+  // choice answers; Live: a Gemini Live call, which needs a Gemini key). Then what it needs, then what I say.
+  // The rest (mic, language, auto-listen, voice models) waits behind Avancé.
+  function voicePage() {
+    const v = state.voice, live = state.voiceMode === 'live';
+    const tts = TTS_NAMES[state.tts] ? state.tts : 'fish', T = TTS_NAMES[tts], studio = tts === 'voicestudio', hasKey = studio || !!state[`${tts}Key`];
     const shared = tts === 'gemini' && hasKey && !!state.geminiShared;
-    return [
-      group('Mode vocal', 'Comment je te parle.', null,
-        picks('Voice mode', [['classic', 'Classique'], ['live', 'Live']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
-          { classic: 'J’écoute, je réfléchis, puis je parle, une phrase à la fois.', live: 'Un appel Gemini Live en mains libres : coupe-moi la parole quand tu veux.' })),
-      group('Réponses orales', 'M’entendre en plus de me lire.', null,
-        picks('Réponses', [['text', 'Texte seul'], ['voice', 'Voix et texte']], state.replies, (x) => {
-          if (x === 'voice' && !hasKey) { ui.key = tts; render(`key-${tts}`); note(`Ajoute une clé ${T} pour m’entendre parler.`); return; }
-          act(`replies:${x}`);
-        }, 'replies', { text: 'Je réponds uniquement par écrit.', voice: `Je dis aussi mes réponses à voix haute, avec la voix ci-dessous${hasKey ? '' : `. Nécessite une clé ${T}`}.` }),
-        el('p', { className: 'sub', textContent: 'Fournisseur de voix' }),
-        picks('Fournisseur de voix', Object.entries(TTS_NAMES), tts, (x) => {
-          if (x !== 'voicestudio' && !state[`${x}Key`]) { ui.key = x; note(`Ajoute une clé ${TTS_NAMES[x]} pour m’entendre parler.`); } // its key field opens with it
-          act(`tts:${x}`);
-        }, 'tts', { fish: 'Une voix par style, jouée avec émotion. Facturé sur ton compte Fish Audio.', gemini: 'Les voix de Google : choisis-en une parmi 30. Facturé sur ton compte Google AI Studio.', voicestudio: 'L’appli gratuite VoiceStudio sur cet ordinateur, avec le moteur et les voix que tu y as configurés. Rien ne quitte ton ordinateur.' }),
-        local ? el('div', { className: 'reveal', 'data-anim': 'studio' }, studioRows()) : null,
-        local ? el('div', { className: 'reveal', 'data-anim': 'studio-speak' },
-          el('p', { className: 'sub', textContent: 'Ce que je dis à voix haute' }),
-          picks('Ce que je dis à voix haute', [['short', 'Court'], ['medium', 'Moyen'], ['full', 'Tout']], state.voice?.studioSpeak ?? 'short', (x) => act(`studiospeak_${x}`), 'studiospeak'),
-          el('p', { className: 'why wrap', textContent: 'VoiceStudio est lent. La réponse complète s’affiche toujours en texte.' })) : null,
-        tts === 'gemini' && hasKey && state.geminiVoices?.length ? el('div', { className: 'reveal', 'data-anim': 'gemini-voice' },
-          el('p', { className: 'sub', textContent: `Voix de ${state.name}` }),
-          el('span', { className: 'px field select' },
-            el('select', { 'aria-label': 'Voix Gemini', 'data-k': 'geminivoice', on: { change: (e) => act(`geminivoice:${e.target.value}`) } },
-              state.geminiVoices.map((g) => el('option', { value: g.id, textContent: `${g.id} · ${g.style}`, selected: g.id === state.geminiVoice })))),
-        ) : null,
-        tts === 'gemini' && hasKey && state.geminiModels?.length ? el('div', { className: 'reveal', 'data-anim': 'gemini-model' },
-          el('p', { className: 'sub', textContent: 'Modèle vocal' }),
-          picks('Modèle vocal', state.geminiModels.map((c) => [c.id, c.name]), state.geminiModel, (x) => act(`geminimodel:${x}`), 'geminimodel',
-            Object.fromEntries(state.geminiModels.map((c) => [c.id, `${GEMINI_WHY_LONG[c.id] ?? ''} ${geminiPrice(c)}`.trim()]))),
-          el('p', { className: 'why', textContent: GEMINI_WHY[state.geminiModel] ?? '' }),
-        ) : null,
-        tts === 'fish' && state.replies === 'voice' && state.fishModels?.length ? el('div', { className: 'reveal', 'data-anim': 'fish-model' },
-          el('p', { className: 'sub', textContent: 'Modèle vocal' }),
-          picks('Modèle vocal', state.fishModels.map((c) => [c.id, c.name]), state.fishModel, (x) => act(`fishmodel:${x}`), 'fishmodel',
-            Object.fromEntries(state.fishModels.map((c) => [c.id, `${WHY_LONG[c.id] ?? ''} ${price(c)}`.trim()]))),
-          el('p', { className: `why${state.fishFree ? ' late' : ''}`, textContent: state.fishFree ? 'Plus de crédit, donc c’est sur l’offre gratuite de Fish' : WHY[state.fishModel] ?? '' }),
-        ) : null,
-        local ? null : el('div', { className: 'setting' },
-          el('span', {}, `Clé ${T}`, el('small', { textContent: shared ? 'Partagée avec la page Modèle' : hasKey ? `Enregistrée ${where()}` : 'Nécessaire pour les réponses orales' })),
-          el('span', { className: 'row-btns' },
-            link(ui.key === tts ? 'Annuler' : shared ? 'En utiliser une autre' : hasKey ? 'Changer' : 'Ajouter', () => toggleKey(tts), { k: `addkey:${tts}`, aria: hasKey ? `Changer la clé ${T}` : `Ajouter une clé ${T}` }),
-            hasKey && !shared && ui.key !== tts ? armed('Retirer', 'Confirmer', `${tts}key-remove`, `${tts}key_remove`, `Retirer la clé ${T}`) : null)),
-        local ? null : keyForm(tts, T, (key) => send({ type: `panel_${tts}key`, key }))),
-    ];
+    const needs = (hint) => (v?.on ? hint : 'Nécessite le contrôle vocal activé');
+    const keyRow = (id, name, why) => {
+      const has = !!state[`${id}Key`], sh = id === 'gemini' && has && !!state.geminiShared;
+      return [el('div', { className: 'setting' },
+        el('span', {}, `Clé ${name}`, el('small', { textContent: sh ? 'Partagée avec la page Modèles' : has ? `Enregistrée ${where()}` : why })),
+        el('span', { className: 'row-btns' },
+          link(ui.key === id ? 'Annuler' : sh ? 'En utiliser une autre' : has ? 'Changer' : 'Ajouter', () => toggleKey(id), { k: `addkey:${id}`, aria: has ? `Changer la clé ${name}` : `Ajouter une clé ${name}` }),
+          has && !sh && ui.key !== id ? armed('Retirer', 'Confirmer', `${id}key-remove`, `${id}key_remove`, `Retirer la clé ${name}`) : null)),
+      keyForm(id, name, (key) => send({ type: `panel_${id}key`, key }))];
+    };
+    // 1. The mode.
+    const mode = group('1. Mode', live ? 'Un appel en mains libres avec Gemini Live : coupe-moi la parole quand tu veux.' : 'J’écoute sur cet ordinateur, je réfléchis avec ton IA, puis je parle.', null,
+      picks('Voice mode', [['classic', 'Local'], ['live', 'Live']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
+        { classic: 'La reconnaissance vocale tourne sur ton ordinateur. Rien à payer pour écouter.', live: 'Un appel Gemini Live : très rapide, mais il faut une clé Gemini (facturée par Google).' }));
+    // 2. What the mode needs: Live, its key; Local, the speech model to download and staying in the background.
+    const dl = v?.download;
+    const setup = live
+      ? group('2. Clé nécessaire', 'Gemini Live utilise ta clé Google AI Studio.', null, ...keyRow('gemini', 'Gemini', 'Nécessaire pour le mode Live'),
+        el('div', { className: 'setting' }, el('span', { id: 'lbl-realtime' }, 'Clé Realtime (bientôt)', el('small', { textContent: 'OpenAI Realtime arrive plus tard.' })),
+          el('span', { className: 'px field' }, el('input', { type: 'password', disabled: true, placeholder: 'Bientôt', 'aria-labelledby': 'lbl-realtime' }))))
+      : !v ? group('2. Écoute', 'La saisie vocale n’est pas disponible sur cet ordinateur.', null)
+      : group('2. Sur cet ordinateur', dl ? `À télécharger : le modèle de reconnaissance vocale (${dl.size}). Une seule fois.` : 'Le modèle de reconnaissance vocale est prêt.', null,
+        toggle('Contrôle vocal', dl
+          ? (dl.status === 'downloading' ? `Téléchargement… ${dl.pct} %` : dl.status === 'error' ? 'Le téléchargement a échoué' : `Nécessite un téléchargement de ${dl.size}`)
+          : v.keys ? `Maintiens ${v.keys} pour parler` : 'Appuie sur ton raccourci pour parler', v.on, () => act('voice'), 'voice'),
+        dl && dl.status !== 'downloading' ? el('div', { className: 'links' }, link(dl.status === 'error' ? 'Réessayer le téléchargement' : `Télécharger (${dl.size})`, () => act('voicedl'), { k: 'voicedl' })) : null,
+        v.wake ? toggle('Rester à l’écoute en arrière-plan', needs(`Dis « Hey ${v.wakeName || 'Jarvis'} » pour me parler. Le micro reste allumé.`), v.wakeWord, () => act('wakeword'), 'wakeword') : null,
+        null);
+    // 3. What I say out loud, and with which voice.
+    const say = group('3. Ce que je dis', live ? 'En Live, je réponds toujours à voix haute.' : 'M’entendre en plus de me lire.', null,
+      live ? null : picks('Réponses', [['text', 'Texte seul'], ['voice', 'Voix et texte']], state.replies, (x) => {
+        if (x === 'voice' && !hasKey) { ui.key = tts; render(`key-${tts}`); note(`Ajoute une clé ${T} pour m’entendre parler.`); return; }
+        act(`replies:${x}`);
+      }, 'replies', { text: 'Je réponds uniquement par écrit.', voice: `Je dis aussi mes réponses à voix haute${hasKey ? '' : `. Nécessite une clé ${T}`}.` }),
+      live ? null : el('p', { className: 'sub', textContent: 'Voix' }),
+      live ? null : picks('Fournisseur de voix', Object.entries(TTS_NAMES), tts, (x) => {
+        if (x !== 'voicestudio' && !state[`${x}Key`]) { ui.key = x; note(`Ajoute une clé ${TTS_NAMES[x]} pour m’entendre parler.`); }
+        act(`tts:${x}`);
+      }, 'tts', { fish: 'Une voix par style, jouée avec émotion. Facturé sur ton compte Fish Audio.', gemini: 'Les voix de Google : choisis-en une parmi 30. Facturé sur ton compte Google AI Studio.', voicestudio: 'Gratuit et local : l’appli VoiceStudio sur cet ordinateur. Rien ne quitte ton ordinateur.' }),
+      !live && studio ? el('div', { className: 'reveal', 'data-anim': 'studio' }, studioRows(),
+        el('p', { className: 'sub', textContent: 'Ce que je dis à voix haute' }),
+        picks('Ce que je dis à voix haute', [['short', 'Court'], ['medium', 'Moyen'], ['full', 'Tout']], state.voice?.studioSpeak ?? 'short', (x) => act(`studiospeak_${x}`), 'studiospeak',
+          { short: 'Une phrase courte. La réponse complète reste en texte.', medium: 'Quelques phrases.', full: 'Toute la réponse (VoiceStudio est lent).' })) : null,
+      !live && !studio ? keyRow(tts, T, 'Nécessaire pour les réponses orales') : null,
+      v?.mac ? toggle('Couper le son du Mac pendant que je parle', 'Les autres sons se taisent pendant que tu parles', v.mute, () => act('mutetalk'), 'mutetalk') : null);
+    // Avancé: everything else, closed by default.
+    const adv = !!ui.adv;
+    const more = adv ? el('div', { className: 'reveal', 'data-anim': 'voice-adv' },
+      v ? micPicker(v) : null,
+      v?.mac && v.on ? speakPicker(v) : null,
+      tts === 'gemini' && hasKey && state.geminiVoices?.length ? el('div', { className: 'reveal' },
+        el('p', { className: 'sub', textContent: `Voix de ${state.name}` }),
+        el('span', { className: 'px field select' },
+          el('select', { 'aria-label': 'Voix Gemini', 'data-k': 'geminivoice', on: { change: (e) => act(`geminivoice:${e.target.value}`) } },
+            state.geminiVoices.map((g) => el('option', { value: g.id, textContent: `${g.id} · ${g.style}`, selected: g.id === state.geminiVoice }))))) : null,
+      tts === 'gemini' && hasKey && state.geminiModels?.length ? el('div', { className: 'reveal' },
+        el('p', { className: 'sub', textContent: 'Modèle vocal' }),
+        picks('Modèle vocal', state.geminiModels.map((c) => [c.id, c.name]), state.geminiModel, (x) => act(`geminimodel:${x}`), 'geminimodel',
+          Object.fromEntries(state.geminiModels.map((c) => [c.id, `${GEMINI_WHY_LONG[c.id] ?? ''} ${geminiPrice(c)}`.trim()]))),
+        el('p', { className: 'why', textContent: GEMINI_WHY[state.geminiModel] ?? '' })) : null,
+      tts === 'fish' && state.replies === 'voice' && state.fishModels?.length ? el('div', { className: 'reveal' },
+        el('p', { className: 'sub', textContent: 'Modèle vocal' }),
+        picks('Modèle vocal', state.fishModels.map((c) => [c.id, c.name]), state.fishModel, (x) => act(`fishmodel:${x}`), 'fishmodel',
+          Object.fromEntries(state.fishModels.map((c) => [c.id, `${WHY_LONG[c.id] ?? ''} ${price(c)}`.trim()]))),
+        el('p', { className: `why${state.fishFree ? ' late' : ''}`, textContent: state.fishFree ? 'Plus de crédit, donc c’est sur l’offre gratuite de Fish' : WHY[state.fishModel] ?? '' })) : null,
+      v ? toggle('Écoute auto', needs(v.listenEvery ? 'Le micro s’ouvre après chaque réponse parlée.' : 'Le micro s’ouvre quand je te pose une question.'), v.autoListen, () => act('autolisten'), 'autolisten') : null,
+      v?.autoListen && v.listenChoices ? el('div', { className: 'reveal', 'data-anim': 'listen-more' },
+        toggle('Après chaque réponse', needs('Pas seulement les questions, pour que tu puisses continuer à parler.'), v.listenEvery, () => act('listenevery'), 'listenevery'),
+        el('p', { className: 'sub', textContent: 'Le micro t’attend' }),
+        picks('Le micro t’attend', v.listenChoices.map((s) => [String(s), `${s} s`]), String(v.listenSecs), (x) => act(`listensecs:${x}`), 'listensecs')) : null,
+      v ? toggle('Écouter après les rappels', needs('Le micro s’ouvre après un rappel, pour que tu puisses dire « reporte de 10 minutes ».'), v.snoozeListen, () => act('snoozelisten'), 'snoozelisten') : null,
+      v?.wake ? el('div', { className: 'setting' }, el('span', {}, 'Nom du mot d’activation', el('small', { textContent: `Hey ${v.wakeName || 'Jarvis'}` })),
+        link('Changer', () => act('wakename'), { k: 'wakename', aria: 'Changer le nom du mot d’activation' })) : null) : null;
+    return [mode, setup, say,
+      el('div', { className: 'group' }, link(adv ? 'Masquer les réglages avancés' : 'Avancé', () => { ui.adv = !adv; render('voice-adv'); }, { k: 'voice-adv', aria: adv ? 'Masquer les réglages avancés' : 'Afficher les réglages avancés' }), more)];
   }
   // Which mic I listen on (from #59, by overspend1): automatic (the system's default, or on a Mac the built-in mic while
   // that's a Bluetooth headset, which would drop to call-quality sound), or one picked here, kept while it's unplugged.
@@ -861,35 +914,8 @@
   // Wayland: the commands to bind to keys in the desktop's settings (no app may hold its own shortcuts there).
   // A command shows only after copying it failed, so it can be copied by hand.
   const BIND_ROWS = [['talk', 'Me parler'], ['summon', 'M’afficher ou me masquer'], ['ask', 'Me poser une question'], ['list', 'Ta liste'], ['panel', 'Ce panneau']];
-  // Talking to me, and when the mic opens without a key.
-  function listeningPage() {
-    const v = state.voice;
-    if (!v) return [group('Écoute', 'La saisie vocale n’est pas disponible sur cet ordinateur.', null)];
-    const needs = (hint) => (v.on ? hint : 'Nécessite le contrôle vocal activé');
-    const tabs = [['talking', 'Parler'], ['handsfree', 'Mains libres']], t = pageTab('listening', tabs);
-    const head = el('div', { className: 'mhead' }, tabRow('Écoute', 'listen-panel', tabs, t, (id) => { ui.tabs.listening = id; }));
-    return [head, tabPanel('listen-panel', t, t === 'talking'
-      ? group(null, 'Parle au lieu de taper.', null,
-        toggle('Contrôle vocal', v.download
-          ? (v.download.status === 'downloading' ? `Téléchargement du modèle vocal… ${v.download.pct} %` : v.download.status === 'error' ? 'Le téléchargement a échoué' : `Nécessite un téléchargement de ${v.download.size}`)
-          : v.keys ? `Maintiens ${v.keys} pour parler` : 'Appuie sur ton raccourci pour parler', v.on, () => act('voice'), 'voice'),
-        v.download && v.download.status !== 'downloading' ? el('div', { className: 'links' }, link(v.download.status === 'error' ? 'Réessayer le téléchargement' : `Télécharger (${v.download.size})`, () => act('voicedl'), { k: 'voicedl' })) : null,
-        micPicker(v),
-        v.mac ? toggle('Couper le son du Mac pendant que je parle', 'Les autres sons se taisent pendant que tu parles', v.mute, () => act('mutetalk'), 'mutetalk') : null,
-        v.mac && v.on ? speakPicker(v) : null)
-      : group(null, 'Quand le micro s’ouvre sans touche.', null,
-        toggle('Écoute auto', needs(v.listenEvery ? 'Le micro s’ouvre après chaque réponse parlée.' : 'Le micro s’ouvre quand je te pose une question.'), v.autoListen, () => act('autolisten'), 'autolisten'),
-        v.autoListen && v.listenChoices ? el('div', { className: 'reveal', 'data-anim': 'listen-more' },
-          toggle('Après chaque réponse', needs('Pas seulement les questions, pour que tu puisses continuer à parler.'), v.listenEvery, () => act('listenevery'), 'listenevery'),
-          el('p', { className: 'sub', textContent: 'Le micro t’attend' }),
-          picks('Le micro t’attend', v.listenChoices.map((s) => [String(s), `${s} s`]), String(v.listenSecs), (x) => act(`listensecs:${x}`), 'listensecs')) : null,
-        toggle('Écouter après les rappels', needs('Le micro s’ouvre après un rappel, pour que tu puisses dire « reporte de 10 minutes ».'), v.snoozeListen, () => act('snoozelisten'), 'snoozelisten'),
-        v.wake ? toggle('Mot d’activation', needs(`Dis « Hey ${v.wakeName || 'Jarvis'} » pour me parler. Le micro reste allumé.`), v.wakeWord, () => act('wakeword'), 'wakeword') : null,
-        v.wake ? el('div', { className: 'setting' }, el('span', {}, 'Nom du mot d’activation', el('small', { textContent: `Hey ${v.wakeName || 'Jarvis'}` })),
-          link('Changer', () => act('wakename'), { k: 'wakename', aria: 'Changer le nom du mot d’activation' })) : null))];
-  }
   // The keys that work from anywhere. On Wayland no app may hold its own, so it lists the commands to bind instead.
-  const SHORTCUT_LABELS = { summon: 'M’afficher ou me masquer', snap: 'Question sur une zone', list: 'Ta liste' };
+  const SHORTCUT_LABELS = { summon: 'M’afficher ou me masquer', snap: 'Question sur une zone de l’écran', list: 'Afficher ta liste' };
   function shortcutsPage() {
     const b = state.bind, sc = state.shortcuts, w = state.writeKeys;
     if (b) {
@@ -899,24 +925,27 @@
           link('Copier', () => send({ type: 'copy_bind', which: k }), { k: `bind-${k}`, aria: `Copier la commande : ${label.toLowerCase()}` }))))];
     }
     if (!sc) return [group('Raccourcis', 'Cet ordinateur n’autorise pas les raccourcis qui fonctionnent partout.', null)];
+    // Every shortcut in one list. Two-key pairs are picked; the others are recorded (Changer, then the new keys).
+    const pairRow = (label, hint, k, pairs, value, pick, tips) => el('div', { className: 'slot' },
+      el('div', { className: 'setting' }, el('span', {}, label, el('small', { className: 'wrap', textContent: hint }))),
+      picks(label, pairs, value, pick, k, tips));
     return [
-      sc.talk ? group('Parler', 'Maintiens deux touches pour parler. Tape-les pour parler en mains libres.', null,
-        picks('Touches pour parler', sc.talk.pairs, sc.talk.value, (x) => act(`talk:${x}`), 'talk',
-          Object.fromEntries(sc.talk.pairs.map(([id, keys]) => [id, `Maintiens ${keys} pour parler. Si ce sont aussi tes touches de frappe, les deux permutent.`])))) : null,
-      sc.highlight ? group('Surligner', 'Maintiens deux touches et entoure quelque chose avec le curseur pour me le montrer.', null,
-        el('div', { className: 'setting' }, el('span', {}, sc.highlight.words ?? 'Désactivé',
-          el('small', { className: 'wrap', textContent: sc.highlight.note })))) : null,
-      w ? group('M’écrire', 'Appuie brièvement sur deux touches ensemble pour ouvrir une zone de texte près du curseur.', null,
-        picks('Touches pour m’écrire', [...w.pairs, ['off', 'Désactivé']], w.value, (x) => act(`write:${x}`), 'write',
+      group('Raccourcis', 'Ils marchent partout, même quand je suis caché.', null,
+        sc.talk ? pairRow('Me parler', 'Maintiens les deux touches pour parler. Tape-les pour parler en mains libres.', 'talk', sc.talk.pairs, sc.talk.value, (x) => act(`talk:${x}`),
+          Object.fromEntries(sc.talk.pairs.map(([id, keys]) => [id, `Maintiens ${keys} pour parler. Si ce sont aussi tes touches de frappe, les deux permutent.`]))) : null,
+        w ? pairRow('M’écrire', 'Appuie brièvement sur les deux touches pour ouvrir une zone de texte près du curseur.', 'write', [...w.pairs, ['off', 'Désactivé']], w.value, (x) => act(`write:${x}`),
           Object.fromEntries([...w.pairs.map(([id, keys]) => [id, `Appuie brièvement sur ${keys} ensemble, n’importe où, pour m’écrire.`]),
-            ['off', 'Aucune pression n’ouvre la zone de texte, donc les touches restent libres pour d’autres applis. Le bouton Demander de l’Accueil l’ouvre toujours.']]))) : null,
-      group('Autres raccourcis', 'Appuie sur Changer, puis sur les nouvelles touches. Échap annule.', null,
+            ['off', 'Aucune pression n’ouvre la zone de texte, donc les touches restent libres pour d’autres applis. Le bouton Demander de l’Accueil l’ouvre toujours.']])) : null,
         sc.keys.map(({ id, words }) => {
           const rec = ui.rec === id, label = SHORTCUT_LABELS[id] ?? id;
           return el('div', { className: `setting${rec ? ' recording' : ''}` },
-            el('span', {}, label, el('small', { textContent: rec ? 'Appuie sur les nouvelles touches…' : words, 'aria-live': rec ? 'polite' : null })),
+            el('span', {}, label, el('small', { textContent: rec ? 'Appuie sur les nouvelles touches… (Échap annule)' : words, 'aria-live': rec ? 'polite' : null })),
             link(rec ? 'Annuler' : 'Changer', () => { ui.rec = rec ? null : id; render(`rec-${id}`); }, { k: `rec-${id}`, aria: rec ? `Arrêter de changer les touches : ${label.toLowerCase()}` : `Changer les touches : ${label.toLowerCase()}` }));
-        })),
+        }),
+        sc.highlight ? el('div', { className: 'setting' }, el('span', {}, 'Surligner', el('small', { className: 'wrap', textContent: sc.highlight.note })),
+          el('span', { className: 'keys-fixed', textContent: sc.highlight.words ?? 'Désactivé' })) : null,
+        el('div', { className: 'setting' }, el('span', {}, 'M’arrêter', el('small', { className: 'wrap', textContent: 'Coupe ma réponse ou raccroche l’appel Live.' })),
+          el('span', { className: 'keys-fixed', textContent: 'Échap' }))),
     ];
   }
   // Things I do on my own through the day.
@@ -968,21 +997,69 @@
       foot: foot(btn('Connecter une appli', () => act('askconnect', true), { k: 'askconnect' }), nav),
     };
   }
-  // What I may do, and when I start.
+  // Small line icons for the General page's rows (decorative: each row's words say it all).
+  const ICONS = {
+    sound: 'M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6',
+    pin: 'M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11zM12 8v4',
+    game: 'M6 8h12a3 3 0 0 1 3 3v3a3 3 0 0 1-5 2l-1-1H9l-1 1a3 3 0 0 1-5-2v-3a3 3 0 0 1 3-3zM8 11v3M6.5 12.5h3',
+    power: 'M12 3v8M7 6a7 7 0 1 0 10 0',
+    files: 'M5 3h9l5 5v13H5zM14 3v5h5M8 13h8M8 17h5',
+    bolt: 'M13 2L5 14h6l-1 8 8-12h-6z',
+    learn: 'M3 8l9-4 9 4-9 4zM7 10v5c0 2 10 2 10 0v-5',
+    sync: 'M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5',
+  };
+  const ico = (name) => { const n = el('span', { className: 'ico', 'aria-hidden': 'true' }); n.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name]}"/></svg>`; return n; };
+  // A label with its icon in front.
+  const withIco = (name, text) => el('span', { className: 'lbl' }, ico(name), text);
+  // What I may do: a preset, or Personnalisé to set each permission. Each preset is the three switches the sidecar
+  // already has (actions, skipAllow, learnSkills); picking one flips the ones that differ.
+  const PERM_PRESETS = {
+    prudent: { actions: false, skipAllow: false, learnSkills: false },
+    balanced: { actions: true, skipAllow: false, learnSkills: true },
+    free: { actions: true, skipAllow: true, learnSkills: true },
+  };
+  const PERM_IDS = { actions: 'actions', skipAllow: 'skipallow', learnSkills: 'learnskills' };
+  const permNow = () => ({ actions: !!state.actions, skipAllow: !!state.actions && !!state.skipAllow, learnSkills: state.learnSkills == null ? null : !!state.learnSkills });
+  function permPreset() {
+    const now = permNow();
+    return Object.keys(PERM_PRESETS).find((k) => Object.entries(PERM_PRESETS[k]).every(([x, v]) => now[x] == null || now[x] === v)) ?? 'custom';
+  }
+  function applyPreset(k) {
+    if (k === 'custom') { ui.perm = 'custom'; render('perm:custom'); return; }
+    ui.perm = null;
+    const want = PERM_PRESETS[k], now = permNow();
+    // Actions first: skipping Allow only counts while actions are on.
+    for (const x of ['actions', 'skipAllow', 'learnSkills']) {
+      if (now[x] == null) continue;
+      const cur = x === 'skipAllow' ? !!state.skipAllow : now[x];
+      if (cur !== want[x]) act(PERM_IDS[x]);
+    }
+  }
   function generalPage() {
+    const preset = ui.perm === 'custom' ? 'custom' : permPreset();
+    const allow = (on) => (on ? 'Autorisé' : 'Interdit');
     return [
-      group('Général', 'Ce que j’ai le droit de faire, et quand je démarre.', null,
-        toggle('Effets sonores', null, state.sound, () => act('sound'), 'sound'),
-        state.notch != null ? group('Où j’apparais', 'Près de ton curseur, ou depuis le haut de l’écran.', null,
+      group('Autorisations', 'Ce que j’ai le droit de faire sur ton ordinateur.', null,
+        picks('Autorisations', [['prudent', 'Prudent'], ['balanced', 'Équilibré'], ['free', 'Libre'], ['custom', 'Personnalisé']], preset, applyPreset, 'perm', {
+          prudent: 'Je regarde et je réponds, mais je ne modifie rien et je ne lance aucune commande.',
+          balanced: 'Je peux modifier des fichiers et lancer des commandes, en te demandant avant chaque étape risquée.',
+          free: 'Je fais tout sans demander. Les étapes bloquées par sécurité restent bloquées.',
+          custom: 'Tu choisis toi-même chaque autorisation ci-dessous.',
+        }),
+        preset === 'custom' ? el('div', { className: 'reveal', 'data-anim': 'perm-custom' },
+          toggle(withIco('files', 'Modifier des fichiers et lancer des commandes'), `${allow(state.actions)} · et piloter tes autres applis`, state.actions, () => act('actions'), 'actions'),
+          toggle(withIco('bolt', 'Agir sans demander'), state.actions ? `${allow(state.skipAllow)} · les étapes bloquées restent bloquées` : 'Nécessite l’autorisation ci-dessus', state.actions && state.skipAllow, () => { if (state.actions) act('skipallow'); }, 'skipallow'),
+          state.learnSkills != null ? toggle(withIco('learn', 'Apprendre des compétences'), `${allow(state.learnSkills)} · je garde la marche à suivre d’une longue tâche réussie`, state.learnSkills, () => act('learnskills'), 'learnskills') : null) : null),
+      group('Comportement', null, null,
+        toggle(withIco('sound', 'Effets sonores'), 'Des petits sons quand j’écoute ou que je réponds.', state.sound, () => act('sound'), 'sound'),
+        state.login ? toggle(withIco('power', 'Ouvrir à la connexion'), 'Je démarre avec ton ordinateur.', state.login.on, () => act('login'), 'login') : null,
+        state.gameMode != null ? toggle(withIco('game', 'Mode jeu'), 'Dans un jeu en plein écran, je passe sur le bord de l’écran.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
+        state.notch != null ? el('div', { className: 'slot' },
+          el('div', { className: 'setting' }, el('span', {}, withIco('pin', 'Où j’apparais'), el('small', { textContent: 'Près de ton curseur, ou depuis le haut de l’écran.' }))),
           picks('Où j’apparais', [['off', 'Près du curseur'], ['drop', 'Capsule'], ...(state.notchReal ? [['spread', 'Encoche']] : [])], state.notch, (x) => act(`notch_${x}`), 'notch',
             { off: 'Tout près de ton curseur, comme d’habitude.', spread: 'Tout dans l’encoche, qui s’élargit sur les côtés.', drop: state.notchReal ? 'Tout dans une capsule qui descend de l’encoche.' : 'Tout dans une capsule en haut de l’écran.' })) : null,
-        state.gameMode != null ? toggle('Mode jeu', 'Dans un jeu en plein écran, je passe dans un panneau au bord de l’écran.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
-        toggle('Autoriser les modifications de fichiers et les commandes', 'Modifier des fichiers et lancer des commandes', state.actions, () => act('actions'), 'actions'),
-        state.actions ? toggle('Ignorer les demandes d’autorisation', 'J’y vais sans demander d’abord. Les étapes bloquées restent bloquées.', state.skipAllow, () => act('skipallow'), 'skipallow') : null,
-        state.learnSkills != null ? toggle('Apprendre des compétences', 'Après une longue tâche réussie, je garde la marche à suivre pour la prochaine fois.', state.learnSkills, () => act('learnskills'), 'learnskills') : null,
-        state.login ? toggle('Ouvrir à la connexion', null, state.login.on, () => act('login'), 'login') : null,
         state.sync ? el('div', { className: 'setting' },
-          el('span', {}, 'Synchroniser la mémoire', el('small', { title: state.sync.dir, textContent: !state.sync.dir ? 'Partage les rappels et la mémoire avec ton autre ordinateur' : state.sync.error ? `Pas de synchro : ${state.sync.error}` : `Via ${state.sync.dir.split(/[\\/]/).filter(Boolean).pop()}${state.sync.at ? ` · ${new Date(state.sync.at).toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit' })}` : ''}` })),
+          el('span', {}, withIco('sync', 'Synchroniser la mémoire'), el('small', { title: state.sync.dir, textContent: !state.sync.dir ? 'Partage les rappels et la mémoire avec ton autre ordinateur' : state.sync.error ? `Pas de synchro : ${state.sync.error}` : `Via ${state.sync.dir.split(/[\\/]/).filter(Boolean).pop()}${state.sync.at ? ` · ${new Date(state.sync.at).toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit' })}` : ''}` })),
           state.sync.dir ? [state.sync.paused ? link('Synchroniser quand même', () => act('syncallow'), { k: 'syncallow', danger: true, aria: 'Synchroniser quand même, en supprimant ces éléments sur tous les ordinateurs' }) : null,
             link('Arrêter', () => act('syncstop'), { k: 'syncstop', aria: 'Arrêter la synchro de la mémoire' })] : link('Configurer', () => act('syncsetup'), { k: 'syncsetup', aria: 'Configurer la synchro de la mémoire' })) : null),
       // Help (it was on the About page): the setup guide, the logs and a diagnostics file to send.
@@ -1151,7 +1228,7 @@
   }
 
   // ---------------------------------------------------------------- render
-  const PANES = { home, memory, abilities: abilitiesPage, model: modelPage, appearance: appearancePage, speaking: speakingPage, listening: listeningPage, shortcuts: shortcutsPage, general: generalPage, secondbrain: secondBrainPage, whatsnew: whatsNewPage };
+  const PANES = { home, memory, abilities: abilitiesPage, model: modelPage, appearance: appearancePage, voice: voicePage, shortcuts: shortcutsPage, general: generalPage, secondbrain: secondBrainPage, whatsnew: whatsNewPage };
   // focusKey: what to focus after (a data-k, or an element id); otherwise whatever had focus keeps it.
   function render(focusKey, animate = false) {
     if (!state) return;
@@ -1206,6 +1283,7 @@
   function show(name, focus = false) {
     // Pages that became Abilities tabs (and Memory's old Skills tab) open that tab.
     if (ABILITY_TABS.some(([id]) => id === name)) { ui.tabs.abilities = name; name = 'abilities'; }
+    if (name === 'speaking' || name === 'listening') name = 'voice'; // the two old pages are one now
     if (!PANES[name]) name = name === 'settings' ? 'model' : 'home';
     const changed = name !== tab;
     if (!changed && !focus) return;
@@ -1449,6 +1527,10 @@
         s.secondBrain = { saved: { ...sbm.form }, using: { ...sbm.form }, missing: false, found: ['raw', 'context (wiki)', 'projects', 'skills'] };
         setTimeout(() => window.__panel({ kind: 'state', state: s }), 120);
       }
+      // General's switches and the voice mode, so the presets and Voix can be tried here.
+      const flip = { actions: 'actions', skipallow: 'skipAllow', learnskills: 'learnSkills', sound: 'sound', gamemode: 'gameMode' }[id];
+      if (flip) { s[flip] = !s[flip]; setTimeout(() => window.__panel({ kind: 'state', state: s }), 60); }
+      if (id.startsWith('voicemode_')) { s.voiceMode = id.slice(10); setTimeout(() => window.__panel({ kind: 'state', state: s }), 60); }
       if (id === 'lite') { s.lite = !s.lite; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id === 'hybrid') { s.hybrid.on = !s.hybrid.on; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id === 'backups') { s.fallbacks.on = !s.fallbacks.on; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }

@@ -449,3 +449,5 @@ input:focus-visible { outline: none; }
   .step, .mb-me, .summon.recording .caps, .led.busy { animation: none; }
   .px, .px::before, .link, .switch::after, .quip, .quip-tail, .progress li, .dl i, .pen-keys .cap { transition: none; }
 }
+.stepname { margin: 0; font-size: 12px; line-height: 1.3; color: var(--ink-3); }
+.top { gap: 12px; }

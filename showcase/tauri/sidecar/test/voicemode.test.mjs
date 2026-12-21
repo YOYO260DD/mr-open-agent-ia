@@ -46,7 +46,7 @@ assert.match(sw, /setVoiceMode\(config, mode\)/);
 assert.match(sw, /saveConfig\(\)/);
 assert.match(sw, /menu\(\)/);
 assert.match(side, /voiceMode: voiceModeOf\(config\)/, 'panelState reports the active mode');
-assert.match(panel, /picks\('Voice mode', \[\['classic', 'Classique'\], \['live', 'Live'\]\], state\.voiceMode/);
+assert.match(panel, /picks\('Voice mode', \[\['classic', 'Local'\], \['live', 'Live'\]\], state\.voiceMode/);
 assert.match(panel, /act\(`voicemode_\$\{x\}`\)/);
 // Setup's "Give me a brain" step asks Classic or Live first: the pick goes through switchVoiceMode, obState reports it,
 // Live opens the Gemini key field (and Continue needs that key), and Classic's sign-in row has a Gemini card.

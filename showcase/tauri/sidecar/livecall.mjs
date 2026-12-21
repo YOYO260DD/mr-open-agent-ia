@@ -10,7 +10,7 @@
 import { toolLog } from './safety.mjs';
 
 const ERRORS = {
-  key: 'Live mode needs a Gemini key. Add one on the Speaking page in Settings, or switch to Classic.',
+  key: 'Live mode needs a Gemini key. Add one on the Voice page in Settings, or switch to Classic.',
   quota: 'Gemini Live is out of quota for now. Switch to Classic to keep talking?',
   network: "I couldn't reach Gemini Live. Check the internet, or switch to Classic.",
   dropped: 'The Live call dropped. Switch to Classic to keep talking?',

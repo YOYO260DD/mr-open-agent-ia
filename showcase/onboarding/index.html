@@ -14,7 +14,7 @@
 
   <main class="panel">
     <header class="top">
-      <p class="sr-only" id="step-name" aria-live="polite"></p>
+      <p class="stepname" id="step-name" aria-live="polite"></p>
       <ol class="progress" id="progress" aria-label="Progression de la configuration"></ol>
     </header>
 
@@ -38,20 +38,6 @@
       <p class="lead" id="perm-lead">Utilisé seulement quand tu me demandes quelque chose.</p>
       <ul class="rows" id="perm-rows" aria-live="polite"></ul>
       <p class="note">Quand tu me poses une question sur ton écran, les captures et le texte des fenêtres sont envoyés à l’IA que tu connectes. Rien n’est envoyé au développeur.</p>
-    </section>
-
-    <section class="step" id="step-brain" data-name="Pas un chatbot" aria-labelledby="h-brain" hidden>
-      <h1 id="h-brain">Je ne suis pas un chatbot</h1>
-      <p class="lead">Je vois ton écran, je travaille dans tes applis et je dessine pour expliquer. Il me faut un modèle d’IA performant.</p>
-      <ul class="rows">
-        <li class="px row"><div><h2>Je vois ton écran</h2><p>Un modèle faible le lit mal et pointe au mauvais endroit.</p></div></li>
-        <li class="px row"><div><h2>Je travaille dans tes applis</h2><p>Beaucoup d’étapes à la suite. Les petits modèles perdent le fil.</p></div></li>
-        <li class="px row"><div><h2>Je dessine pour expliquer</h2><p>Les petits modèles envoient des dessins cassés, donc rien ne s’affiche.</p></div></li>
-      </ul>
-      <p class="note">Même les modèles les moins chers des grands fournisseurs marchent bien. Les petits modèles locaux ne font surtout que discuter.</p>
-      <ul class="rows">
-        <li class="px row"><div><h2>Mode léger</h2><p>Pour les petits modèles ou les modèles locaux. Moins de fonctions.</p></div><button class="px switch" type="button" role="switch" id="lite-switch" aria-label="Mode léger"></button></li>
-      </ul>
     </section>
 
     <section class="step" id="step-ai" data-name="Connexion de l’IA" aria-labelledby="h-2" hidden>
@@ -79,6 +65,10 @@
       </form>
       <button class="link" type="button" id="key-toggle">Utiliser une clé API à la place</button>
       <p class="error" id="login-error" role="alert" hidden></p>
+      <p class="note">Je vois ton écran et je travaille dans tes applis : choisis un bon modèle (même le moins cher d’un grand fournisseur suffit). Petit modèle local ? Active le mode léger.</p>
+      <ul class="rows">
+        <li class="px row"><div><h2>Mode léger</h2><p>Pour les petits modèles ou les modèles locaux. Moins de fonctions.</p></div><button class="px switch" type="button" role="switch" id="lite-switch" aria-label="Mode léger"></button></li>
+      </ul>
       <p class="note">Tes messages, et les captures d’écran quand tu me poses une question sur l’écran, sont envoyés au fournisseur d’IA que tu choisis, selon sa politique de confidentialité.</p>
     </section>
 

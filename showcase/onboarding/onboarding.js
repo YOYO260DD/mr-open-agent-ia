@@ -1,4 +1,4 @@
-// Setup guide: Welcome → Permissions → Connect AI → Replies → What I can do → Shortcuts → About you → Find me.
+// Setup guide: Welcome → Permissions (Mac) → Connect AI → Replies → Shortcuts → About you → Second brain → Find me.
 // The Sidekick lives on the left: it drops in on each step, points at what needs doing, cheers when
 // something gets done and listens when you test your voice. Talks to the app through Tauri commands;
 // opened in a plain browser it runs a simulated preview instead.
@@ -1328,11 +1328,9 @@
     { name: 'welcome', enter: 'drop', next: 'C’est parti', onEnter: () => { look.render(); setTimeout(() => { if (at('welcome')) { act('wave'); quip('Coucou !'); } }, 650); } },
     // Windows: the voice download is optional, so it can be skipped.
     { name: 'perms', enter: 'materialize', next: 'Continuer', onEnter: perms.enter, onLeave: perms.leave, ready: () => perms.done(), get skip() { return !isMac(); } },
-    // Why the model matters (Jarvis isn't a chatbot): read before picking one.
-    { name: 'brain', enter: 'drop', next: 'Compris', onEnter: () => setTimeout(() => { if (at('brain')) quip('Il me faut un bon cerveau !'); }, 650) },
     { name: 'ai', enter: 'crt', next: 'Continuer', onEnter: ai.enter, onLeave: ai.leave, ready: () => ai.ready(), skip: true },
     { name: 'voice', enter: 'materialize', next: 'Continuer', onEnter: replies.enter, onLeave: replies.leave, ready: () => replies.ready(), skip: true },
-    { name: 'demo', enter: 'crt', next: 'Continuer', onEnter: demo.enter, onLeave: demo.leave },
+    // The drawing demo (step-demo) is left out to keep setup short; its code stays for a later "Essaie-moi".
     { name: 'keys', enter: 'materialize', next: 'Continuer', onEnter: keys.enter, onLeave: keys.leave },
     { name: 'chat', enter: 'crt', next: 'Envoyer', onEnter: () => chat.enter(), onLeave: () => chat.leave(), nav: () => chat.nav(), onNext: () => chat.next(), onSkip: () => chat.skip() },
     // Before Find me, so a straight run through makes the default one on the Desktop.
@@ -1351,7 +1349,7 @@
   function nav() {
     const s = STEPS[cur]; if (!s) return;
     const ready = !s.ready || s.ready();
-    $('next').textContent = s.next;
+    $('next').textContent = `${s.next} →`;
     $('next').disabled = !ready && !escape;
     $('back').disabled = cur === 0;
     $('back').hidden = STEPS.length === 1;
@@ -1368,7 +1366,6 @@
       li.className = j < i ? 'done' : '';
       if (j === i) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
     });
-    // Screen readers only: sighted users read the LED bar.
     $('step-name').textContent = `Étape ${i + 1} sur ${STEPS.length} : ${sections[i].dataset.name}`;
     cur = i;
     send({ type: 'ob_step', step: i });
