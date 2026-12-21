@@ -222,7 +222,12 @@ pub(crate) fn set_esc(app: &AppHandle, label: &str, on: bool) {
     HOTKEYS.with(|h| {
         let mut h = h.borrow_mut();
         let Some((manager, _)) = h.as_mut() else { return };
-        let key = HotKey::new(None, Code::Escape);
+        // The stop key comes from settings.json "stopKey" (e.g. "ctrl+shift+KeyS"); Esc when unset or unreadable.
+        let key = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))
+            .and_then(|h| std::fs::read_to_string(std::path::Path::new(&h).join("Jarvis").join("Data").join("settings.json")).ok())
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| v.get("stopKey").and_then(Value::as_str).and_then(|k| k.parse::<HotKey>().ok()))
+            .unwrap_or_else(|| HotKey::new(None, Code::Escape));
         let held = ESC_ID.load(Ordering::Relaxed) != 0;
         if any && !held {
             match manager.register(key) {
@@ -231,6 +236,7 @@ pub(crate) fn set_esc(app: &AppHandle, label: &str, on: bool) {
             }
         } else if !any && held {
             let _ = manager.unregister(key);
+            let _ = manager.unregister(HotKey::new(None, Code::Escape));
             ESC_ID.store(0, Ordering::Relaxed);
             // global-hotkey's X11 backend queues the ungrab without sending it, so Esc stayed grabbed from every app
             // until the next registration grabbed it again (#67). Registering anything sends the queue: a combo no one
