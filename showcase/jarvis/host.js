@@ -439,7 +439,7 @@
     if (m.type === 'state' && m.state === 'listening') {
       hearing = true;
       dropAutoListen();
-      if (ask) finishAsk(null);
+      if (ask && !ask.bar) finishAsk(null); // the type-to-ask field stays: a tap offers talking and typing at once
       endTalk();
       heard = null;
       panel()?.close();
