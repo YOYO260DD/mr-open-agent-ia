@@ -32,7 +32,8 @@ for (const f of files) {
 // 3. Tests: only the failing ones.
 if (!process.argv.includes('--no-tests')) {
   const r = spawnSync('npm', ['test', '--silent'], { cwd: root, encoding: 'utf8', shell: true, timeout: 600_000 });
-  const fails = `${r.stdout}\n${r.stderr}`.split('\n').filter((l) => /^\s*(not ok|✖)|Error \[|AssertionError/.test(l));
+  const fails = `${r.stdout}\n${r.stderr}`.split('\n').filter((l) => /^\s*(not ok|✖)|Error \[|AssertionError|^\S+\.test\.mjs.*(fail|FAIL)|^# fail [1-9]/.test(l));
+  if (r.status && !fails.length) fails.push(`npm test a échoué (code ${r.status}) : ${`${r.stdout}${r.stderr}`.trim().split('\n').slice(-3).join(' | ')}`);
   for (const l of [...new Set(fails)].slice(0, 60)) out.push(`TEST ${l.trim()}`);
 }
 

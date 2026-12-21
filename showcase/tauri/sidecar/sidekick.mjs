@@ -211,7 +211,7 @@ let diagnosing = false; // a diagnostics file is being made (diagnostics.mjs)
 let shellInfo = null; // resolves the shell's reply to it: screens, tray, panel, helpers, permissions, microphones
 {
   const saved = readJson(CONFIG_PATH, { backup: true }); // an unreadable file is set aside, never overwritten
-  if (saved && typeof saved === 'object' && !Array.isArray(saved)) config = { ...DEFAULTS, ...saved };
+  if (saved && typeof saved === 'object' && !Array.isArray(saved)) config = { ...DEFAULTS, ...saved, efforts: { ...DEFAULTS.efforts, ...Object.fromEntries(Object.entries(saved.efforts ?? {}).filter(([, v]) => v)) } }; // no "automatic": an empty effort is the default level
   // A look that's gone (the old blob or the anime girl) is JARVIS now.
   if (!LOOKS.some(([id]) => id === config.look)) config.look = DEFAULT_LOOK;
   // Before voices were per look: the one picked becomes the current look's.
@@ -1094,6 +1094,14 @@ function enqueue(text, { interrupt = false, image = null, note = '', byVoice = f
   // A new request waits its turn; only a correction ("stop", "non, …") cuts the running one short, so an action
   // in an app isn't dropped halfway by a follow-up question.
   if (interrupt && busy && CORRECTION.test(text)) interruptQuietly('new request');
+  // Anything else said while it works adjusts the running task instead of waiting for it to end.
+  else if (interrupt && busy && !image && agent?.running && typeof agent.steer === 'function') {
+    agent.steer({ role: 'user', content: `(Consigne de l'utilisateur pendant que tu travailles : ${text})` });
+    logLine('steered', { chars: text.length });
+    // Said during the final answer, the agent never reads it: run it as the next request instead of losing it.
+    const a = agent;
+    return running.then(() => { if (a.steeringQueue?.splice(0).length) return enqueue(text); });
+  }
   queued++;
   running = running.then(() => prompt(text, image, note, byVoice, news, listenAfter)).catch((e) => console.error('prompt', e))
     .finally(() => { if (--queued === 0) maybeCompact(); });
@@ -1542,7 +1550,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
       if (beatText.length > 40 || /\n/.test(beatText)) releaseBeat(false); // too long to be a beat
     });
     const turn = startRequest();
-    logLine('request', { turn, model: config.model, chars: text.length, image: !!image, session: session?.id });
+    logLine('request', { turn, model: config.model, effort: thinkingFor('default', config.provider, config.model) ?? 'off', chars: text.length, image: !!image, session: session?.id });
     const use = { t: Date.now(), model: config.model, calls: 0, tools: 0, in: 0, cacheRead: 0, cacheWrite: 0, out: 0 };
     const learn = { ok: 0, bad: 0, saved: false }; // for the skill pass: tools that worked, ones that failed
     const soon = frontSoon; frontSoon = null;
@@ -2475,7 +2483,7 @@ let mics = { list: [], auto: '' };
 const micPick = () => send({ type: 'voice_mic', id: config.mic ?? '' });
 function onVoice(m) {
   if (m.type === 'voice_state') { voiceBusy = m.state === 'listening' || m.state === 'processing'; stir(); }
-  if (m.type === 'voice_state' && m.state === 'listening') { interruptQuietly('listening'); speech.stop(); warmUp(); if (VOICE_ON()) speech.prewarm(); } // talking over it stops it
+  if (m.type === 'voice_state' && m.state === 'listening') { speech.stop(); /* talking over it silences it; the work goes on unless what's said is a "stop" */ warmUp(); if (VOICE_ON()) speech.prewarm(); } // talking over it stops it
   else if (m.type === 'voice_state' && m.state === 'processing') frontSoon = { at: Date.now(), p: whereNow() };
   else if (m.type === 'voice' && m.text?.trim()) {
     // Key release to the words arriving (mic tail and the recogniser finishing), to see what that step costs.
