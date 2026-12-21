@@ -223,12 +223,15 @@ const GIT_SAFE = {
   GIT_CONFIG_KEY_3: 'core.hooksPath', GIT_CONFIG_VALUE_3: '/dev/null',
 };
 
+export const CLIP_PS = "Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((@($input) -join ''))))";
+
 /** Puts text on the clipboard; true when it got there. It goes in through stdin (Linux: through the app itself,
  *  askShell), so nothing in it is ever parsed as a command. */
 export const copyText = (text, askShell) => (LINUX ? askShell({ type: 'clipboard', text: String(text) }).then((r) => !!r?.ok) : new Promise((res) => {
-  const [cmd, args] = process.platform === 'darwin' ? ['pbcopy', []] : process.platform === 'win32' ? ['powershell', ['-NoProfile', '-NonInteractive', '-Command', '$input | Set-Clipboard']] : ['xclip', ['-selection', 'clipboard']];
+  const [cmd, args] = process.platform === 'darwin' ? ['pbcopy', []] : process.platform === 'win32' ? ['powershell', ['-NoProfile', '-NonInteractive', '-Command', CLIP_PS]] : ['xclip', ['-selection', 'clipboard']];
   const p = execFile(cmd, args, { timeout: 5000, windowsHide: true }, (err) => res(!err));
-  p.stdin?.end(String(text));
+  // Windows PowerShell decodes stdin with the console code page (é → ├®): send base64, decoded as UTF-8 there.
+  p.stdin?.end(process.platform === 'win32' ? Buffer.from(String(text), 'utf8').toString('base64') : String(text));
 }));
 
 // askShell: Linux asks the app itself for screenshots and copying ({type:'screenshot'|'clipboard', …} → its answer).

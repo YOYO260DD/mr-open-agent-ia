@@ -143,8 +143,9 @@ enum Phase {
 const TAP_LIMIT: f64 = 0.25;
 // A release must last this long to count, so one glitchy frame of key state can't end a session.
 const RELEASE_DEBOUNCE: f64 = 0.09;
-const PAUSE_ENDS: f64 = 1.5;
-const MAX_SESSION: f64 = 60.0;
+// The user dictates long, with pauses to think: a take ends after 4 s of silence and can last 50 min.
+const PAUSE_ENDS: f64 = 4.0;
+const MAX_SESSION: f64 = 50.0 * 60.0;
 // Keep the mic open a moment after release so a word said while letting go isn't clipped.
 const TAIL: f64 = 0.3;
 const FINAL_TIMEOUT: f64 = 30.0;
@@ -154,7 +155,7 @@ const READ_EVERY: f64 = 0.8;
 const SPEECH_LEVEL: f64 = 0.15;
 // Hands-free, a take also ends once this much more sound came in without new words: steady noise or a voice in the
 // background can keep the level up, but it doesn't keep adding to what was said (#64).
-const STALE_ENDS: f64 = 4.0;
+const STALE_ENDS: f64 = 8.0;
 // Wake listening keeps this much sound while nobody talks, and starts what's said this far before the voice was heard.
 const WAKE_KEEP: f64 = 0.5;
 const WAKE_PREROLL: f64 = 0.3;
