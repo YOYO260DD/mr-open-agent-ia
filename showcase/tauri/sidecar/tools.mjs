@@ -162,10 +162,15 @@ function controlList(controls, texts = []) {
   const line = (c) => `${c.id} ${c.role}${c.label ? ` "${c.label}"` : ''}${c.value ? ` = "${c.value}"` : ''}${c.focused ? ' (focused)' : ''}`;
   const labels = new Set(controls.map((c) => c.label));
   const words = texts.filter((t) => !labels.has(t));
-  return vis.map(line).join('\n')
+  const shown = vis.slice(0, MAX_CONTROLS);
+  return shown.map(line).join('\n')
+    + (vis.length > shown.length ? `\n[${vis.length - shown.length} more controls not listed to save space; click_text or draw with their words reaches them]` : '')
     + (off.length ? `\nFurther down (draw or click_text with their text scrolls to them): ${off.map((c) => `${c.id} "${c.label || c.role}"`).join(', ')}` : '')
-    + (words.length ? `\nText on screen: ${words.join(' | ')}` : '');
+    + (words.length ? `\nText on screen: ${capText(words.join(' | '), MAX_TEXT)}` : '');
 }
+// A window's list was sent whole on every call (a browser page: thousands of tokens); these caps keep the useful top.
+const MAX_CONTROLS = 120, MAX_TEXT = 3000;
+const capText = (t, n) => (t.length > n ? `${t.slice(0, n)}… [cut to save space; take_screenshot or scroll to read the rest]` : t);
 // A safety verdict: blocked throws with the reason, otherwise returns the checked absolute path.
 const allowed = (v) => { if (v.level === BLOCK) throw new Error(`Blocked for safety: ${v.reason}`); return v.path; };
 // Shrinks an image to at most 1568 px on its long side (Claude's own cap), never enlarging small ones. Returns [w, h].
@@ -338,7 +343,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     const others = (all?.windows ?? []).filter((w) => w.app === res.window.app && w.id !== res.window.id).length;
     const head = `${res.window.app}${res.window.title ? ` — ${res.window.title}` : ''}${others ? ` (front window; ${res.window.app} has ${others} more, which draw with text also searches)` : ''}`;
     if (!res.controls.length) return `${head}\n${res.note}`;
-    return `${head}\n${controlList(res.controls, res.texts)}${res.elsewhere?.length ? `\nElsewhere on the page (scrolled out of view): ${res.elsewhere.join(' | ')}` : ''}`;
+    return `${head}\n${controlList(res.controls, res.texts)}${res.elsewhere?.length ? `\nElsewhere on the page (scrolled out of view): ${capText(res.elsewhere.join(' | '), MAX_TEXT)}` : ''}`;
   }
   // Before typing into a terminal: switched on, no paste (it would skip the check), not on the fixed list, then the AI
   // judgement: dangerous is refused, doubtful asks (Allow), safe goes.

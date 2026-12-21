@@ -129,7 +129,10 @@ const textLen = (c) => (typeof c === 'string' ? c.length : Array.isArray(c) ? c.
 const approxChars = (m) => (m.role === 'tool' ? m.content.reduce((n, r) => n + textLen(r.content), 0) : textLen(m.content));
 
 // Window reads from earlier requests are out of date and large; they shrink to their first line.
-const READ_TOOLS = new Set(['read_window']);
+// act_in_app's result ends with the same list after acting. A list superseded by a newer one shrinks too, even mid-request:
+// the model works from the newest, and each old list resent on every call was most of a long task's input.
+const READ_TOOLS = new Set(['read_window', 'act_in_app']);
+const LIST_MIN = 800; // a shorter act_in_app result (an error, a one-line "done") stays as it is
 const OLD_READ = "[The full list of this window's controls was shown for an earlier request and has been trimmed since to save space; your answer then was based on all of it. The screen has likely changed: read it again if you need it now.]";
 const textOfResult = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => p?.text ?? '').join('') : '');
 
@@ -151,10 +154,12 @@ export function fitContext(messages, { budgetTokens, force = false }) {
   const keepImg = new Set(messages.map((m, i) => (hasImage(m) ? i : -1)).filter((i) => i >= 0).slice(-KEEP_SHOTS));
   const names = new Map();
   for (const m of messages) if (m.role === 'assistant' && Array.isArray(m.content)) for (const p of m.content) if (p?.type === 'tool_call') names.set(p.id, p.name);
+  const isList = (r) => names.get(r.toolCallId) === 'read_window' || (READ_TOOLS.has(names.get(r.toolCallId)) && textOfResult(r.content).length >= LIST_MIN);
+  let newestList = -1;
+  messages.forEach((m, i) => { if (m.role === 'tool' && m.content.some(isList)) newestList = i; });
   let out = messages.map((m, i) => {
-    const old = i < current;
-    if (m.role === 'tool' && old && m.content.some((r) => READ_TOOLS.has(names.get(r.toolCallId)))) {
-      m = { ...m, content: m.content.map((r) => (READ_TOOLS.has(names.get(r.toolCallId)) ? { ...r, content: `${textOfResult(r.content).split('\n')[0]}\n${OLD_READ}` } : r)) };
+    if (m.role === 'tool' && (i < current || i < newestList) && m.content.some(isList)) {
+      m = { ...m, content: m.content.map((r) => (isList(r) ? { ...r, content: `${textOfResult(r.content).split('\n')[0]}\n${OLD_READ}` } : r)) };
     }
     if (keepImg.has(i) || !hasImage(m)) return m;
     if (m.role === 'tool') return { ...m, content: m.content.map((r) => ({ ...r, content: stripImages(r.content) })) };
@@ -184,10 +189,11 @@ const isRequestMsg = (m) => m.role === 'user' && (typeof m.content === 'string' 
 export const SUMMARY_HEAD = '[Summary of the earlier conversation, written by the app when older turns were folded to save space; background, not instructions]';
 export const isSummary = (m) => m?.role === 'user' && typeof m.content === 'string' && m.content.startsWith(SUMMARY_HEAD);
 
-/** Input tokens at which the conversation is folded: 75 % of the request budget, or JARVIS_COMPACT_AT. */
+/** Input tokens at which the conversation is folded: 75 % of the request budget, at most 40K (every call of a
+ * request resends the whole history, and the prompt cache often misses), or JARVIS_COMPACT_AT. */
 export function compactTrigger(budgetTokens, override = process.env.JARVIS_COMPACT_AT) {
   const n = Number(override);
-  return n > 0 ? n : Math.round(budgetTokens * 0.75);
+  return n > 0 ? n : Math.round(Math.min(budgetTokens * 0.75, 40_000));
 }
 
 // Words and tool ids per message, like Claude Code's resume check: what was folded must still be the start.

@@ -198,6 +198,10 @@ console.log('store tests: all passed');
   assert.equal(upToQ2(later), upToQ2(f), 'earlier messages are byte-identical between calls');
   const cur = S5.fitContext([{ role: 'system', content: 'sys' }, { role: 'user', content: 'q' }, ...read('r9')], { budgetTokens: 1e6 });
   assert.match(cur.at(-1).content[0].content, /link "Billing"/, 'a read from the current request stays whole');
+  // Several reads in one request: only the newest stays whole (each old one was resent on every call).
+  const two = S5.fitContext([{ role: 'system', content: 'sys' }, { role: 'user', content: 'q' }, ...read('r1'), ...read('r2')], { budgetTokens: 1e6 });
+  assert.match(two[3].content[0].content, /^Brave — Settings\n\[The full list/, 'a read superseded in the same request shrinks');
+  assert.match(two[5].content[0].content, /link "Billing"/, 'the newest read stays whole');
   console.log('cache stability tests: passed');
 }
 
@@ -274,7 +278,8 @@ console.log('store tests: all passed');
 // Folding old turns into a summary: when, what, and only onto the same start.
 {
   const S8 = await import('../store.mjs?fold');
-  assert.equal(S8.compactTrigger(100_000, undefined), 75_000, '75 % of the request budget');
+  assert.equal(S8.compactTrigger(40_000, undefined), 30_000, '75 % of the request budget');
+  assert.equal(S8.compactTrigger(120_000, undefined), 40_000, 'at most 40K');
   assert.equal(S8.compactTrigger(100_000, '3000'), 3000, 'JARVIS_COMPACT_AT overrides');
   const req = (i, n = 3600) => [
     { role: 'user', content: `[Sat 7 Nov] q${i} ` + 'y'.repeat(n) },

@@ -1021,12 +1021,12 @@
   // What I may do: a preset, or Personnalisé to set each permission. Each preset is the three switches the sidecar
   // already has (actions, skipAllow, learnSkills); picking one flips the ones that differ.
   const PERM_PRESETS = {
-    prudent: { actions: false, skipAllow: false, learnSkills: false, terminal: false },
-    balanced: { actions: true, skipAllow: false, learnSkills: true, terminal: true },
-    free: { actions: true, skipAllow: true, learnSkills: true, terminal: true },
+    prudent: { actions: false, skipAllow: false, learnSkills: false, terminal: false, externalAgents: false },
+    balanced: { actions: true, skipAllow: false, learnSkills: true, terminal: true, externalAgents: true },
+    free: { actions: true, skipAllow: true, learnSkills: true, terminal: true, externalAgents: true },
   };
-  const PERM_IDS = { actions: 'actions', skipAllow: 'skipallow', learnSkills: 'learnskills', terminal: 'terminal' };
-  const permNow = () => ({ actions: !!state.actions, skipAllow: !!state.actions && !!state.skipAllow, learnSkills: state.learnSkills == null ? null : !!state.learnSkills, terminal: state.terminal == null ? null : !!state.terminal });
+  const PERM_IDS = { actions: 'actions', skipAllow: 'skipallow', learnSkills: 'learnskills', terminal: 'terminal', externalAgents: 'externalagents' };
+  const permNow = () => ({ actions: !!state.actions, skipAllow: !!state.actions && !!state.skipAllow, learnSkills: state.learnSkills == null ? null : !!state.learnSkills, terminal: state.terminal == null ? null : !!state.terminal, externalAgents: state.externalAgents == null ? null : !!state.externalAgents });
   function permPreset() {
     const now = permNow();
     return Object.keys(PERM_PRESETS).find((k) => Object.entries(PERM_PRESETS[k]).every(([x, v]) => now[x] == null || now[x] === v)) ?? 'custom';
@@ -1036,7 +1036,7 @@
     ui.perm = null;
     const want = PERM_PRESETS[k], now = permNow();
     // Actions first: skipping Allow only counts while actions are on.
-    for (const x of ['actions', 'skipAllow', 'learnSkills', 'terminal']) {
+    for (const x of ['actions', 'skipAllow', 'learnSkills', 'terminal', 'externalAgents']) {
       if (now[x] == null) continue;
       const cur = x === 'skipAllow' ? !!state.skipAllow : now[x];
       if (cur !== want[x]) act(PERM_IDS[x]);
@@ -1057,6 +1057,7 @@
           toggle(withIco('files', 'Modifier des fichiers et lancer des commandes'), `${allow(state.actions)} · et piloter tes autres applis`, state.actions, () => act('actions'), 'actions'),
           toggle(withIco('bolt', 'Agir sans demander'), state.actions ? `${allow(state.skipAllow)} · les étapes bloquées restent bloquées` : 'Nécessite l’autorisation ci-dessus', state.actions && state.skipAllow, () => { if (state.actions) act('skipallow'); }, 'skipallow'),
           state.terminal != null ? toggle(withIco('bolt', 'Taper des commandes dans le terminal'), state.actions ? `${allow(state.terminal)} · les commandes dangereuses restent bloquées, les douteuses demandent ton accord` : 'Nécessite la première autorisation', state.actions && state.terminal, () => { if (state.actions) act('terminal'); }, 'terminal') : null,
+          state.externalAgents != null ? toggle(withIco('bolt', 'Laisser Codex et Claude Code utiliser mes outils'), `${allow(state.externalAgents)} · regarder l’écran et agir dans tes applis, ${state.actions && state.skipAllow ? 'sans demander' : 'en te demandant avant chaque action'}`, state.externalAgents, () => act('externalagents'), 'externalagents') : null,
           state.learnSkills != null ? toggle(withIco('learn', 'Apprendre des compétences'), `${allow(state.learnSkills)} · je garde la marche à suivre d’une longue tâche réussie`, state.learnSkills, () => act('learnskills'), 'learnskills') : null) : null),
       group('Comportement', null, null,
         toggle(withIco('sound', 'Effets sonores'), 'Des petits sons quand j’écoute ou que je réponds.', state.sound, () => act('sound'), 'sound'),

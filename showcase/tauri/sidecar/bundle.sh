@@ -23,6 +23,8 @@ WEB_EXT=(--external:@mozilla/readability --external:turndown --external:turndown
   --external:@huggingface/transformers --external:ogg-opus-decoder "${WEB_EXT[@]}" \
   --banner:js="import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" \
   --log-level=warning
+# The stdio relay Claude Code and Codex start to use Jarvis's tools (mcp-external.mjs): small, no dependencies.
+"$ES" mcp-external.mjs --bundle --platform=node --format=esm --target=node22 --outfile=dist/mcp-external.mjs --log-level=warning
 # The sign-in pages GG Coder's libraries show in the browser say Jarvis (rebrand.mjs); fails if their words moved.
 node rebrand.mjs dist/sidekick.mjs dist/agentrun.mjs
 # The readers and their dependencies, laid out as npm installed them (a nested copy travels with its parent).
