@@ -128,17 +128,17 @@
   let copyLink = null;
   function showError(id, text, copy = false) {
     const e = $(id);
-    const link = copy ? el('button', { className: 'link', type: 'button', textContent: 'Copy details', onclick: () => { copyLink = link; send({ type: 'copy_problem' }); } }) : null;
+    const link = copy ? el('button', { className: 'link', type: 'button', textContent: 'Copier les détails', onclick: () => { copyLink = link; send({ type: 'copy_problem' }); } }) : null;
     e.replaceChildren(el('span', { textContent: text, title: text }), ...(link ? [link] : []));
     e.removeAttribute('title'); e.hidden = false;
   }
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-  const CHEERS = ['Got it!', 'Nice!', 'Perfect.', 'Yes!'];
+  const CHEERS = ['Compris !', 'Super !', 'Parfait.', 'Oui !'];
   const isMac = () => state?.platform === 'darwin';
   const isLinux = () => state?.platform === 'linux';
   // Wayland: no app may hold shortcuts, so these are the commands to bind in the desktop's settings (else null).
   const bind = () => state?.bind ?? null;
-  const thisPC = () => (isLinux() ? 'this computer' : 'this PC');
+  const thisPC = () => (isLinux() ? 'cet ordinateur' : 'ce PC');
   // Ask About an Area and circling while talking: macOS and Windows (the sidecar says which this computer has).
   const canSnap = () => state?.snap ?? isMac();
   const canCircle = () => state?.circle ?? isMac();
@@ -172,17 +172,17 @@
         const vm = state?.voiceModel;
         if (!state?.voice || !vm) return [];
         return [
-          { id: 'mic', title: 'Microphone', desc: this.sys.input === false ? 'No microphone found yet. Plug one in.' : 'So you can talk to me.', pane: 'privacy-microphone' },
-          { id: 'voice', title: 'My voice', desc: vm.status === 'error' ? vm.error : vm.status === 'downloading' ? `Downloading ${vm.size}. You can keep going.` : vm.status === 'ready' ? `Speech stays on ${thisPC()}.` : `One-time download, ${vm.size}. Speech stays on this PC.` },
+          { id: 'mic', title: 'Microphone', desc: this.sys.input === false ? 'Aucun micro détecté. Branches-en un.' : 'Pour que tu puisses me parler.', pane: 'privacy-microphone' },
+          { id: 'voice', title: 'Ma voix', desc: vm.status === 'error' ? vm.error : vm.status === 'downloading' ? `Téléchargement de ${vm.size}. Tu peux continuer.` : vm.status === 'ready' ? `La voix reste sur ${thisPC()}.` : `Téléchargement unique, ${vm.size}. La voix reste sur ce PC.` },
         ];
       }
       return [
-        { id: 'mic', title: 'Microphone', desc: 'So you can talk to me.', pane: 'Privacy_Microphone' },
-        ...(this.sys.speechNeeded ? [{ id: 'speech', title: 'Speech recognition', desc: 'Turns your voice into text.', pane: 'Privacy_SpeechRecognition' }] : []),
-        { id: 'screen', title: 'Screen recording', pane: 'Privacy_ScreenCapture', bad: this.shot === 'failed',
-          desc: this.shot === 'failed' ? "Can't see yet. Reopen me." : this.shot === 'checking' ? 'Taking one test screenshot.' : 'So I can see your screen.' },
-        { id: 'accessibility', title: 'Control apps', desc: 'Fill in forms and click for you.', pane: 'Privacy_Accessibility' },
-        { id: 'files', title: 'Your files', desc: 'Desktop, Documents, Downloads.', pane: 'Privacy_FilesAndFolders' },
+        { id: 'mic', title: 'Microphone', desc: 'Pour que tu puisses me parler.', pane: 'Privacy_Microphone' },
+        ...(this.sys.speechNeeded ? [{ id: 'speech', title: 'Reconnaissance vocale', desc: 'Transforme ta voix en texte.', pane: 'Privacy_SpeechRecognition' }] : []),
+        { id: 'screen', title: 'Enregistrement de l’écran', pane: 'Privacy_ScreenCapture', bad: this.shot === 'failed',
+          desc: this.shot === 'failed' ? "Je ne vois pas encore. Relance-moi." : this.shot === 'checking' ? 'Capture d’essai en cours.' : 'Pour que je voie ton écran.' },
+        { id: 'accessibility', title: 'Contrôler les applis', desc: 'Remplir des formulaires et cliquer pour toi.', pane: 'Privacy_Accessibility' },
+        { id: 'files', title: 'Tes fichiers', desc: 'Bureau, Documents, Téléchargements.', pane: 'Privacy_FilesAndFolders' },
       ];
     },
     status(id) {
@@ -197,20 +197,20 @@
     // A voice download that's under way counts: it carries on after the guide closes.
     done() { return this.rows().every((r) => this.status(r.id) === 'granted' || (r.id === 'voice' && state.voiceModel.status === 'downloading')); },
     async allow(r) {
-      if (r.id === 'voice') { send({ type: 'ob_voice_model' }); act('hype'); quip('Downloading! Keep going', 3); return; }
+      if (r.id === 'voice') { send({ type: 'ob_voice_model' }); act('hype'); quip('Téléchargement en cours ! Continue', 3); return; }
       this.waiting = r.id; this.asked[r.id] = true; this.render();
       poseFn = POSE.point(1.7, -0.1);
-      if (r.id === 'files') { quip('Click OK when it asks!'); send({ type: 'ob_files', request: true }); return; }
+      if (r.id === 'files') { quip('Clique sur OK quand on te le demande !'); send({ type: 'ob_files', request: true }); return; }
       if (r.id === 'screen' || r.id === 'accessibility') {
         // Straight to the Settings pane, skipping macOS's "Open System Settings?" dialog; the panel under
         // Settings has my icon to drag into the list. Screen Recording only counts after a relaunch.
         this.waiting = null;
         this.openSettings(r);
-        quip('Drag me into the list!', 5);
+        quip('Glisse-moi dans la liste !', 5);
         this.render();
         return;
       }
-      quip('Click Allow when it asks!');
+      quip('Clique sur Autoriser quand on te le demande !');
       const res = await invoke('perm_request', { kind: r.id });
       this.apply(res);
       if (this.waiting === r.id) this.waiting = null;
@@ -234,7 +234,7 @@
       this.shot = 'checking'; this.render();
       const res = await invoke('screen_check').catch(() => null);
       this.shot = res?.seen || res?.unsupported ? 'ok' : 'failed';
-      if (this.shot === 'failed' && at('perms')) { act('upset'); quip('Switch me on, then Reopen', 5); }
+      if (this.shot === 'failed' && at('perms')) { act('upset'); quip('Active-moi, puis clique sur Relancer', 5); }
       this.render();
     },
     applyFiles(status) {
@@ -244,26 +244,26 @@
     render() {
       const list = $('perm-rows');
       const rows = this.rows();
-      $('perm-lead').textContent = isMac() ? 'Only used when you ask me something.' : rows.length ? `One download so I can hear you. Your voice never leaves ${thisPC()}.` : 'Nothing to allow here. Just one choice below.';
+      $('perm-lead').textContent = isMac() ? 'Utilisé seulement quand tu me demandes quelque chose.' : rows.length ? `Un seul téléchargement pour que je t’entende. Ta voix ne quitte jamais ${thisPC()}.` : 'Rien à autoriser ici. Juste un choix ci-dessous.';
       const firstPending = rows.find((r) => this.status(r.id) !== 'granted');
       list.replaceChildren(...rows.map((r) => {
         const st = this.status(r.id);
         let side;
-        if (r.id === 'voice' && st === 'granted') side = okMark('Ready');
+        if (r.id === 'voice' && st === 'granted') side = okMark('Prêt');
         else if (r.id === 'voice' && state.voiceModel.status === 'downloading') side = dlMeter(state.voiceModel);
-        else if (r.id === 'voice') side = el('button', { className: `px btn ${state.voiceModel.status === 'error' ? 'ghost' : 'primary'}`, type: 'button', textContent: state.voiceModel.status === 'error' ? 'Retry' : 'Download', onclick: () => this.allow(r) });
-        else if (r.id === 'screen' && this.shot === 'checking') side = el('span', { className: 'waiting', textContent: 'Checking…' });
+        else if (r.id === 'voice') side = el('button', { className: `px btn ${state.voiceModel.status === 'error' ? 'ghost' : 'primary'}`, type: 'button', textContent: state.voiceModel.status === 'error' ? 'Réessayer' : 'Télécharger', onclick: () => this.allow(r) });
+        else if (r.id === 'screen' && this.shot === 'checking') side = el('span', { className: 'waiting', textContent: 'Vérification…' });
         else if (r.id === 'screen' && this.shot === 'failed') side = el('span', { className: 'pair' },
-          el('button', { className: 'px btn ghost', type: 'button', textContent: 'Reopen', onclick: () => { quip('Be right back!'); setTimeout(() => invoke('relaunch'), 400); } }),
-          el('button', { className: 'px btn primary', type: 'button', textContent: 'Try again', onclick: () => { this.shot = 'idle'; this.checkShot(); } }));
-        else if (st === 'granted') side = okMark(this.asked[r.id] || !isMac() ? 'Allowed' : 'Already allowed');
-        else if (this.waiting === r.id) side = el('span', { className: 'waiting', textContent: 'Waiting for you…' });
+          el('button', { className: 'px btn ghost', type: 'button', textContent: 'Relancer', onclick: () => { quip('Je reviens !'); setTimeout(() => invoke('relaunch'), 400); } }),
+          el('button', { className: 'px btn primary', type: 'button', textContent: 'Réessayer', onclick: () => { this.shot = 'idle'; this.checkShot(); } }));
+        else if (st === 'granted') side = okMark(this.asked[r.id] || !isMac() ? 'Autorisé' : 'Déjà autorisé');
+        else if (this.waiting === r.id) side = el('span', { className: 'waiting', textContent: 'En attente…' });
         else if (r.id === 'screen' && this.asked.screen) side = el('span', { className: 'pair' },
-          el('button', { className: 'px btn ghost', type: 'button', textContent: 'Settings', onclick: () => { this.openSettings(r); quip('Switch on Jarvis'); } }),
-          el('button', { className: 'px btn primary', type: 'button', textContent: 'Reopen', onclick: () => { quip('Be right back!'); setTimeout(() => invoke('relaunch'), 400); } }));
-        else if (st === 'denied' || this.asked[r.id]) side = el('button', { className: 'px btn ghost', type: 'button', textContent: 'Open Settings', onclick: () => { this.openSettings(r); quip(isMac() ? 'Switch Jarvis on!' : 'Turn on desktop apps!', 4); } });
-        else if (!isMac()) side = el('span', { className: 'waiting', textContent: 'Checking…' });
-        else side = el('button', { className: 'px btn primary', type: 'button', textContent: 'Allow', onclick: () => this.allow(r) });
+          el('button', { className: 'px btn ghost', type: 'button', textContent: 'Réglages', onclick: () => { this.openSettings(r); quip('Active Jarvis'); } }),
+          el('button', { className: 'px btn primary', type: 'button', textContent: 'Relancer', onclick: () => { quip('Je reviens !'); setTimeout(() => invoke('relaunch'), 400); } }));
+        else if (st === 'denied' || this.asked[r.id]) side = el('button', { className: 'px btn ghost', type: 'button', textContent: 'Ouvrir les réglages', onclick: () => { this.openSettings(r); quip(isMac() ? 'Active Jarvis !' : 'Active les applis de bureau !', 4); } });
+        else if (!isMac()) side = el('span', { className: 'waiting', textContent: 'Vérification…' });
+        else side = el('button', { className: 'px btn primary', type: 'button', textContent: 'Autoriser', onclick: () => this.allow(r) });
         const li = el('li', { className: `px row${st === 'granted' ? ' granted' : r === firstPending ? ' focus' : ''}`, id: `perm-${r.id}` },
           el('div', {}, el('h2', { textContent: r.title }), el('p', { textContent: r.desc, title: r.desc, className: r.bad || (r.id === 'voice' && state.voiceModel.status === 'error') ? 'bad' : '' })), side);
         return li;
@@ -271,24 +271,24 @@
       // Not an OS permission, but the agent's other half: settle it here too.
       const sw = el('button', { className: 'px switch', type: 'button', role: 'switch' });
       sw.setAttribute('aria-checked', String(!!state?.actions));
-      sw.setAttribute('aria-label', 'Let me edit files and run commands');
-      sw.onclick = () => { const on = sw.getAttribute('aria-checked') !== 'true'; sw.setAttribute('aria-checked', String(on)); send({ type: 'set_actions', on }); if (on) { act('hype'); quip("I'll be careful!"); } };
+      sw.setAttribute('aria-label', 'Me laisser modifier des fichiers et lancer des commandes');
+      sw.onclick = () => { const on = sw.getAttribute('aria-checked') !== 'true'; sw.setAttribute('aria-checked', String(on)); send({ type: 'set_actions', on }); if (on) { act('hype'); quip('Je ferai attention !'); } };
       list.append(el('li', { className: 'px row' },
-        el('div', {}, el('h2', { textContent: 'Edit files and run commands' }), el('p', { textContent: 'Off: I can look, never change.' })), sw));
+        el('div', {}, el('h2', { textContent: 'Modifier des fichiers et lancer des commandes' }), el('p', { textContent: 'Désactivé : je peux regarder, jamais modifier.' })), sw));
       // Only an installed copy can start at login, so the row is hidden otherwise (login is null).
       if (state?.login != null) {
         const ls = el('button', { className: 'px switch', type: 'button', role: 'switch' });
         ls.setAttribute('aria-checked', String(!!state.login));
-        ls.setAttribute('aria-label', 'Open Jarvis at login');
-        ls.onclick = () => { const on = ls.getAttribute('aria-checked') !== 'true'; ls.setAttribute('aria-checked', String(on)); send({ type: 'set_login', on }); if (on) quip("See you every morning!"); };
+        ls.setAttribute('aria-label', 'Ouvrir Jarvis à la connexion');
+        ls.onclick = () => { const on = ls.getAttribute('aria-checked') !== 'true'; ls.setAttribute('aria-checked', String(on)); send({ type: 'set_login', on }); if (on) quip('À demain matin !'); };
         list.append(el('li', { className: 'px row' },
-          el('div', {}, el('h2', { textContent: 'Open at login' }), el('p', { textContent: 'Start with your computer.' })), ls));
+          el('div', {}, el('h2', { textContent: 'Ouvrir à la connexion' }), el('p', { textContent: 'Se lance avec ton ordinateur.' })), ls));
       }
 
       if (this.guiding && this.status(this.guiding) === 'granted') this.unguide();
 
       const screenStuck = isMac() && this.asked.screen && this.status('screen') !== 'granted';
-      if (screenStuck && !this.hinted && this.waiting !== 'screen') { this.hinted = true; setTimeout(() => at('perms') && quip('Switched me on? Hit Reopen', 5), 6000); }
+      if (screenStuck && !this.hinted && this.waiting !== 'screen') { this.hinted = true; setTimeout(() => at('perms') && quip('Tu m’as activé ? Clique sur Relancer', 5), 6000); }
 
       // Cheer for anything that just turned green.
       for (const r of rows) {
@@ -311,8 +311,8 @@
       setTimeout(() => {
         if (!at('perms')) return;
         const left = perms.rows().filter((r) => perms.status(r.id) !== 'granted').length;
-        if (!isMac()) quip(left === 0 ? 'Already sorted!' : perms.status('mic') === 'denied' ? 'Unblock the mic' : 'Grab my voice!');
-        else quip(left === 0 ? 'Already sorted!' : left === 1 ? 'Just one to allow' : 'Tap Allow on each one');
+        if (!isMac()) quip(left === 0 ? 'Déjà réglé !' : perms.status('mic') === 'denied' ? 'Débloque le micro' : 'Prends ma voix !');
+        else quip(left === 0 ? 'Déjà réglé !' : left === 1 ? 'Plus qu’un à autoriser' : 'Clique sur Autoriser pour chacun');
       }, 900);
       const tick = async () => {
         perms.apply(await invoke('perm_status'));
@@ -342,7 +342,7 @@
   }
   function dlMeter(vm) {
     const meter = el('span', { className: 'dl', role: 'progressbar' }, ...Array.from({ length: 10 }, () => el('i')));
-    meter.setAttribute('aria-label', 'Voice download');
+    meter.setAttribute('aria-label', 'Téléchargement de la voix');
     meter.setAttribute('aria-valuemin', '0'); meter.setAttribute('aria-valuemax', '100');
     const wrap = el('span', { className: 'dl-wrap' }, meter, el('span', { className: 'waiting dl-pct', ariaHidden: 'true' }));
     fillMeter(meter, vm);
@@ -374,7 +374,7 @@
       const live = ai.ver() === 'live';
       if (live) ai.key = 'gemini';
       const kept = $('ai-version').contains(document.activeElement); // a re-render keeps keyboard focus on the pick
-      $('ai-version').replaceChildren(...[['classic', 'Classic', 'Type or talk, any AI you have'], ['live', 'Live', 'Talk out loud in real time, uses Gemini']].map(([id, name, sub]) => {
+      $('ai-version').replaceChildren(...[['classic', 'Classique', 'Écris ou parle, avec n’importe quelle IA'], ['live', 'Live', 'Parle à voix haute en temps réel, utilise Gemini']].map(([id, name, sub]) => {
         const checked = ai.ver() === id;
         const b = el('button', { className: 'px prov', type: 'button', role: 'radio', tabIndex: checked ? 0 : -1 },
           el('span', { textContent: name }), led(checked ? 'on' : ''), el('small', { textContent: sub }));
@@ -383,28 +383,28 @@
         return b;
       }));
       if (kept) $('ai-version').querySelector('[aria-checked="true"]')?.focus();
-      $('ai-lead').textContent = live ? (ai.geminiOn() ? "Live talks through Gemini. Your Gemini key is connected, you're set." : 'Live talks through Gemini. Paste a Gemini API key, it is free to get.')
-        : ai.mode === 'key' ? 'Pick where your key is from, then paste it.' : "Sign in with an AI account you have. Using GG Coder? You're already in.";
+      $('ai-lead').textContent = live ? (ai.geminiOn() ? "Live passe par Gemini. Ta clé Gemini est connectée, tout est prêt." : 'Live passe par Gemini. Colle une clé API Gemini, elle est gratuite.')
+        : ai.mode === 'key' ? 'Choisis d’où vient ta clé, puis colle-la.' : "Connecte-toi avec un compte IA que tu as. Tu utilises GG Coder ? Tu es déjà connecté.";
       $('providers').hidden = live || ai.mode !== 'signin';
       $('key-providers').hidden = live || ai.mode !== 'key';
       $('key-toggle').hidden = live;
-      $('key-toggle').textContent = ai.mode === 'key' ? 'Sign in instead' : 'Use an API key instead';
+      $('key-toggle').textContent = ai.mode === 'key' ? 'Te connecter plutôt' : 'Utiliser une clé API à la place';
       const gem = (state?.apikey ?? []).find((p) => p.id === 'gemini');
       $('providers').replaceChildren(...(state?.oauth ?? []).map((p) => {
         const busy = ai.busy === p.id;
         const b = el('button', { className: `px prov${p.connected ? ' on' : ''}${busy ? ' busy' : ''}`, type: 'button' },
           el('span', { textContent: p.name }), led(p.connected ? 'on' : busy ? 'busy' : ''),
-          el('small', { textContent: busy ? ai.waitText() : p.connected ? 'Connected' : p.company }));
-        if (busy) b.setAttribute('aria-label', `${p.name}: ${ai.waitText()}. Click to cancel.`);
+          el('small', { textContent: busy ? ai.waitText() : p.connected ? 'Connecté' : p.company }));
+        if (busy) b.setAttribute('aria-label', `${p.name}: ${ai.waitText()}. Clique pour annuler.`);
         b.onclick = () => (busy ? ai.cancel() : ai.login(p));
         return b;
       }), ...(gem ? [ai.geminiCard(gem)] : []));
       $('key-providers').replaceChildren(...(state?.apikey ?? []).map((p) => {
         const busy = ai.keyBusy === p.id;
         // One line each, so fourteen fit with the key field under them: the light says Connected (and the field's label).
-        const b = el('button', { className: `px prov${p.connected ? ' on' : ''}${busy ? ' busy' : ''}`, type: 'button', title: p.connected ? `${p.name}: connected` : '' },
+        const b = el('button', { className: `px prov${p.connected ? ' on' : ''}${busy ? ' busy' : ''}`, type: 'button', title: p.connected ? `${p.name} : connecté` : '' },
           el('span', { textContent: p.name }), led(p.connected ? 'on' : busy ? 'busy' : ''));
-        b.setAttribute('aria-label', `${p.name}${busy ? ', checking the key' : p.connected ? ', connected' : ''}`);
+        b.setAttribute('aria-label', `${p.name}${busy ? ', vérification de la clé' : p.connected ? ', connecté' : ''}`);
         b.setAttribute('aria-pressed', String(ai.key === p.id));
         b.onclick = () => ai.pickKey(p);
         return b;
@@ -414,10 +414,10 @@
       $('key-form').hidden = !k || !(live || ai.mode === 'key' || ai.key === 'gemini');
       if (k) {
         const on = k.connected || (k.id === 'gemini' && ai.geminiOn());
-        $('key-label').textContent = on ? `${k.name} is connected. Paste a new key to replace it` : `Paste your ${k.name} API key`;
+        $('key-label').textContent = on ? `${k.name} est connecté. Colle une nouvelle clé pour le remplacer` : `Colle ta clé API ${k.name}`;
         $('key-link').hidden = !k.link;
-        $('key-link').textContent = k.id === 'gemini' ? 'Get a free key' : 'Get a key';
-        $('key-link').setAttribute('aria-label', `Get a ${k.id === 'gemini' ? 'free ' : ''}${k.name} API key (opens your browser)`);
+        $('key-link').textContent = k.id === 'gemini' ? 'Obtenir une clé gratuite' : 'Obtenir une clé';
+        $('key-link').setAttribute('aria-label', `Obtenir une clé API ${k.name}${k.id === 'gemini' ? ' gratuite' : ''} (ouvre ton navigateur)`);
         $('key-save').disabled = !!ai.keyBusy;
       }
       nav();
@@ -427,8 +427,8 @@
       const busy = ai.keyBusy === 'gemini', on = g.connected || ai.geminiOn(), open = ai.key === 'gemini';
       const b = el('button', { className: `px prov${on ? ' on' : ''}${busy ? ' busy' : ''}`, type: 'button' },
         el('span', { textContent: 'Gemini' }), led(on ? 'on' : busy ? 'busy' : ''),
-        el('small', { textContent: busy ? 'Checking the key…' : on ? 'Connected' : 'Google' }));
-      b.setAttribute('aria-label', `Gemini, Google${busy ? ', checking the key' : on ? ', connected' : ''}. Opens the key field`);
+        el('small', { textContent: busy ? 'Vérification de la clé…' : on ? 'Connecté' : 'Google' }));
+      b.setAttribute('aria-label', `Gemini, Google${busy ? ', vérification de la clé' : on ? ', connecté' : ''}. Ouvre le champ de la clé`);
       b.setAttribute('aria-controls', 'key-form');
       b.setAttribute('aria-expanded', String(open));
       b.onclick = () => {
@@ -443,16 +443,16 @@
       ai.version = id; ai.mode = 'signin'; ai.key = id === 'live' ? 'gemini' : null;
       $('login-error').hidden = true;
       send({ type: 'ob_voicemode', mode: id });
-      quip(id === 'live' ? 'Ooh, real-time talk!' : 'Classic it is', 2.4);
+      quip(id === 'live' ? 'Ooh, du temps réel !' : 'Va pour Classique', 2.4);
       ai.render();
     },
     // What the waiting card says: Claude's download progress, else how to get out of it.
     waitText() {
       const st = ai.status, pct = /(\d+)%/.exec(st)?.[1], mb = /(\d+) MB/.exec(st)?.[1];
-      if (/^Downloading/.test(st)) return pct ? `Downloading ${pct}%` : mb ? `Downloading ${mb} MB` : 'Downloading…';
-      if (/^Checking/.test(st)) return 'Checking download…';
-      if (/^Unpacking/.test(st)) return 'Unpacking…';
-      return 'Waiting… click to cancel';
+      if (/^Downloading/.test(st)) return pct ? `Téléchargement ${pct} %` : mb ? `Téléchargement ${mb} Mo` : 'Téléchargement…';
+      if (/^Checking/.test(st)) return 'Vérification du téléchargement…';
+      if (/^Unpacking/.test(st)) return 'Décompression…';
+      return 'En attente… clique pour annuler';
     },
     login(p) {
       if (ai.busy) ai.stop();
@@ -460,12 +460,12 @@
       ai.busy = p.id; ai.status = ''; ai.loginId = `g${Date.now().toString(36)}`;
       $('login-error').hidden = true; ai.render();
       poseFn = POSE.think();
-      quip(p.id === 'anthropic' ? 'Claude takes a minute' : "Sign in there. I'll wait!", 3.2);
+      quip(p.id === 'anthropic' ? 'Claude prend une minute' : "Connecte-toi là-bas. J’attends !", 3.2);
       send({ type: 'ob_login', provider: p.id, id: ai.loginId });
       ai.arm();
     },
     // The 3 minutes restart whenever there's progress (Claude's one-time download can take a while).
-    arm() { clearTimeout(ai.timer); ai.timer = setTimeout(() => ai.cancel('Took too long. Try again?'), LOGIN_MS); },
+    arm() { clearTimeout(ai.timer); ai.timer = setTimeout(() => ai.cancel('Trop long. On réessaie ?'), LOGIN_MS); },
     stop() {
       clearTimeout(ai.timer);
       if (ai.loginId) send({ type: 'ob_login_cancel', id: ai.loginId });
@@ -475,8 +475,8 @@
     cancel(why) {
       if (!ai.busy) return;
       ai.stop();
-      if (why) { showError('login-error', why); quip('Hmm. Try again?'); }
-      else quip('Okay, stopped.');
+      if (why) { showError('login-error', why); quip('Hmm. On réessaie ?'); }
+      else quip('OK, j’arrête.');
       ai.render();
     },
     pickKey(p) {
@@ -490,13 +490,13 @@
       if (msg.phase === 'status') { ai.status = String(msg.text ?? ''); ai.arm(); ai.render(); return; }
       clearTimeout(ai.timer);
       ai.busy = null; ai.loginId = null; ai.status = ''; ai.keyBusy = null; poseFn = null;
-      if (msg.phase === 'done') { act('hype'); quip('Ooh, a brain!'); $('code-form').hidden = true; }
-      else { showError('login-error', msg.error || "That didn't work. Try again.", msg.copy); quip('Hmm. Try again?'); }
+      if (msg.phase === 'done') { act('hype'); quip('Ooh, un cerveau !'); $('code-form').hidden = true; }
+      else { showError('login-error', msg.error || "Ça n’a pas marché. Réessaie.", msg.copy); quip('Hmm. On réessaie ?'); }
       ai.render();
     },
     enter() {
       ai.render();
-      setTimeout(() => at('ai') && quip(ai.ready() ? 'Already connected!' : 'Classic or Live?'), 700);
+      setTimeout(() => at('ai') && quip(ai.ready() ? 'Déjà connecté !' : 'Classique ou Live ?'), 700);
       if (ai.ready()) setTimeout(() => at('ai') && act('hype'), 900);
       else poseFn = POSE.point(1.7, 0.05);
       aim($('ai-version'));
@@ -512,7 +512,7 @@
     send({ type: 'answer', id: askId, text: v });
     askId = null; $('code-form').hidden = true; $('code-input').value = '';
   });
-  for (const [id, type, line] of [['autolisten-switch', 'ob_autolisten', "I'll listen right after."], ['wake-switch', 'ob_wake', 'Just say hey!'], ['lite-switch', 'ob_lite', 'Light and quick!']]) {
+  for (const [id, type, line] of [['autolisten-switch', 'ob_autolisten', "J’écouterai juste après."], ['wake-switch', 'ob_wake', 'Dis juste « Hey » !'], ['lite-switch', 'ob_lite', 'Léger et rapide !']]) {
     $(id).addEventListener('click', () => { const on = $(id).getAttribute('aria-checked') !== 'true'; $(id).setAttribute('aria-checked', String(on)); send({ type, on }); if (on) quip(line); });
   }
   $('key-toggle').addEventListener('click', () => {
@@ -523,7 +523,7 @@
   });
   $('key-link').addEventListener('click', () => {
     const k = (state?.apikey ?? []).find((p) => p.id === ai.key);
-    if (k?.link) { send({ type: 'open_link', url: k.link }); quip('Copy it, then paste here'); }
+    if (k?.link) { send({ type: 'open_link', url: k.link }); quip('Copie-la, puis colle-la ici'); }
   });
   $('key-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -545,8 +545,8 @@
   // the UI: the #fish-link button in index.html reads "Get a free key (affiliate link)".
   const FISH_URL = 'https://fish.audio/?fpr=o3gtlu';
   const TTS = {
-    fish: { name: 'Fish Audio', link: FISH_URL, get: 'Get a free key (affiliate link)', note: 'Spoken replies are billed to your own Fish Audio account.', send: 'ob_fishkey' },
-    gemini: { name: 'Gemini', link: 'https://aistudio.google.com/apikey', get: 'Get a free key', note: 'Spoken replies are billed to your own Google AI Studio account.', send: 'ob_geminikey' },
+    fish: { name: 'Fish Audio', link: FISH_URL, get: 'Obtenir une clé gratuite (lien d’affiliation)', note: 'Les réponses vocales sont facturées sur ton propre compte Fish Audio.', send: 'ob_fishkey' },
+    gemini: { name: 'Gemini', link: 'https://aistudio.google.com/apikey', get: 'Obtenir une clé gratuite', note: 'Les réponses vocales sont facturées sur ton propre compte Google AI Studio.', send: 'ob_geminikey' },
     voicestudio: { name: 'VoiceStudio', local: true },
   };
   // A row on this step coming or going: grows into its room and fades in, or the reverse, rather than popping.
@@ -579,12 +579,12 @@
     ready: () => replies.live() || replies.mode() === 'text' || replies.on(),
     render() {
       if (replies.live()) return replies.renderLive();
-      $('voice-lead').textContent = 'Text shows in my bubbles. Voice also says it out loud. Change it any time in the Jarvis panel.';
+      $('voice-lead').textContent = 'Le texte s’affiche dans mes bulles. La voix le dit aussi à voix haute. Tu peux changer ça à tout moment dans le panneau Jarvis.';
       $('replies').hidden = false;
       const mode = replies.mode(), on = replies.on(), t = TTS[replies.tts()];
       const CARDS = [
-        ['text', 'Text only', 'Answers in my bubbles'],
-        ['voice', 'Voice + text', on ? 'Voice is on' : mode === 'voice' ? (t.local ? 'Needs VoiceStudio open' : `Needs a ${t.name} key`) : 'Said out loud too'],
+        ['text', 'Texte seul', 'Réponses dans mes bulles'],
+        ['voice', 'Voix + texte', on ? 'Voix activée' : mode === 'voice' ? (t.local ? 'Nécessite VoiceStudio ouvert' : `Nécessite une clé ${t.name}`) : 'Dit aussi à voix haute'],
       ];
       $('replies').replaceChildren(...CARDS.map(([id, name, sub]) => {
         const checked = mode === id;
@@ -601,11 +601,11 @@
       // VoiceStudio: ready (and its engine), or exactly why not.
       const vs = t.local && state?.tts === replies.tts() ? state?.studio : null;
       showRow($('studio-row'), mode === 'voice' && !!t.local);
-      $('studio-status').textContent = !vs || vs.checking ? 'Checking VoiceStudio…' : vs.ok ? `VoiceStudio is ready${vs.engine ? ` · ${vs.engine}` : ''}` : vs.message || "VoiceStudio isn't available.";
+      $('studio-status').textContent = !vs || vs.checking ? 'Vérification de VoiceStudio…' : vs.ok ? `VoiceStudio est prêt${vs.engine ? ` · ${vs.engine}` : ''}` : vs.message || "VoiceStudio n’est pas disponible.";
       $('studio-status').className = vs && !vs.checking && !vs.ok ? 'bad' : '';
       // The voices, once it can speak: Gemini's ("Kore · Firm"), or the ones saved in VoiceStudio.
       showRow($('gvoice-row'), mode === 'voice' && t !== TTS.fish && saved);
-      const voices = t.local ? [{ id: 'default', label: 'Engine default' }, ...(vs?.voices ?? []).map((v) => ({ id: v.id, label: v.name }))]
+      const voices = t.local ? [{ id: 'default', label: 'Moteur par défaut' }, ...(vs?.voices ?? []).map((v) => ({ id: v.id, label: v.name }))]
         : (state?.geminiVoices ?? []).map((v) => ({ id: v.id, label: `${v.id} · ${v.style}` }));
       const list = JSON.stringify(voices);
       if ($('gvoice').dataset.list !== list) { $('gvoice').dataset.list = list; $('gvoice').replaceChildren(...voices.map((v) => el('option', { value: v.id, textContent: v.label }))); }
@@ -616,11 +616,11 @@
       showRow($('fish-form'), mode === 'voice' && !t.local && (!saved || replies.changing));
       showRow($('fish-change'), saved && mode === 'voice' && !t.local);
       // Gemini can already be speaking with the key added for the AI in the step before.
-      $('fish-change').textContent = replies.changing ? 'Keep my current key' : replies.tts() === 'gemini' && state?.geminiShared ? 'Using your Gemini AI key. Use a different one' : 'Change key';
-      $('fish-label').textContent = replies.changing ? `New ${t.name} API key` : `${t.name} API key`;
+      $('fish-change').textContent = replies.changing ? 'Garder ma clé actuelle' : replies.tts() === 'gemini' && state?.geminiShared ? 'Tu utilises ta clé IA Gemini. En utiliser une autre' : 'Changer de clé';
+      $('fish-label').textContent = replies.changing ? `Nouvelle clé API ${t.name}` : `Clé API ${t.name}`;
       $('fish-change').setAttribute('aria-expanded', String(replies.changing));
       $('fish-save').disabled = replies.saving;
-      $('fish-save').textContent = replies.saving ? 'Checking…' : 'Save';
+      $('fish-save').textContent = replies.saving ? 'Vérification…' : 'Enregistrer';
       // Talking hands-free (needs voice): open the mic for an answer, and wake on "Hey Jarvis" where there's a wake word.
       $('talk-rows').hidden = !state?.voice;
       $('wake-row').hidden = !(state?.wakeOk ?? isMac());
@@ -629,7 +629,7 @@
       nav();
     },
     renderLive() {
-      $('voice-lead').textContent = "In Live I talk back in real time with Gemini's voice. Pick the one you like.";
+      $('voice-lead').textContent = 'En Live, je te réponds en temps réel avec la voix de Gemini. Choisis celle qui te plaît.';
       $('replies').hidden = true;
       for (const id of ['tts-row', 'studio-row', 'fish-form', 'fish-change']) showRow($(id), false);
       $('fish-error').hidden = true;
@@ -645,30 +645,30 @@
       if (replies.mode() === id && (id === 'text' || state?.replies === 'voice')) return;
       replies.pick = id; $('fish-error').hidden = true;
       if (id === 'text' || replies.hasKey() || TTS[replies.tts()].local) {
-        if (state?.replies === id) quip(id === 'text' ? 'Text it is!' : 'Voice it is!');
+        if (state?.replies === id) quip(id === 'text' ? 'Va pour le texte !' : 'Va pour la voix !');
         send({ type: 'ob_replies', mode: id });
       }
       replies.render();
-      if (id === 'voice' && !replies.hasKey() && !TTS[replies.tts()].local) { $('fish-input').focus(); quip(`Got a ${TTS[replies.tts()].name} key?`, 3); }
+      if (id === 'voice' && !replies.hasKey() && !TTS[replies.tts()].local) { $('fish-input').focus(); quip(`Tu as une clé ${TTS[replies.tts()].name} ?`, 3); }
     },
     // One with a key saved (or VoiceStudio, which checks itself) speaks straight away; the others ask for a key first.
     provider(p) {
       replies.prov = p; replies.changing = false; $('fish-error').hidden = true; $('fish-input').value = '';
       if (replies.hasKey(p) || TTS[p].local) send({ type: 'ob_tts', provider: p });
       replies.render();
-      if (!replies.hasKey(p) && !TTS[p].local) { $('fish-input').focus(); quip(`Got a ${TTS[p].name} key?`, 3); }
+      if (!replies.hasKey(p) && !TTS[p].local) { $('fish-input').focus(); quip(`Tu as une clé ${TTS[p].name} ?`, 3); }
     },
     onFish(msg) {
       replies.saving = false;
       if (msg.ok) { act('hype'); $('fish-error').hidden = true; replies.changing = false; replies.prov = null; }
-      else showError('fish-error', msg.error || "That key didn't work.", msg.copy);
+      else showError('fish-error', msg.error || "Cette clé n’a pas marché.", msg.copy);
       replies.render();
     },
     enter() {
       replies.render();
       poseFn = POSE.point(1.7, 0.05);
       aim(replies.live() ? $('gvoice') : $('replies'));
-      setTimeout(() => at('voice') && quip(replies.live() ? 'Pick my voice!' : 'Should I talk out loud?', 3), 700);
+      setTimeout(() => at('voice') && quip(replies.live() ? 'Choisis ma voix !' : 'Je parle à voix haute ?', 3), 700);
     },
     leave() { poseFn = null; },
   };
@@ -684,14 +684,14 @@
     replies.render();
     if (replies.changing) $('fish-input').focus();
   });
-  $('fish-link').addEventListener('click', () => { send({ type: 'open_link', url: TTS[replies.tts()].link }); quip('Copy it, then paste here'); });
+  $('fish-link').addEventListener('click', () => { send({ type: 'open_link', url: TTS[replies.tts()].link }); quip('Copie-la, puis colle-la ici'); });
   $('gvoice').addEventListener('change', () => {
     const v = $('gvoice').value;
     if (replies.live()) { state.liveVoice = v; send({ type: 'ob_livevoice', voice: v }); }
     else if (TTS[replies.tts()].local) { if (state.studio) state.studio.voice = v === 'default' ? null : v; send({ type: 'ob_studiovoice', voice: v }); }
     else { state.geminiVoice = v; send({ type: 'ob_geminivoice', voice: v }); }
   });
-  $('find-show').addEventListener('click', () => { invoke('open_settings', { pane: 'taskbar' }); quip('Switch me on under Other system tray icons', 4); });
+  $('find-show').addEventListener('click', () => { invoke('open_settings', { pane: 'taskbar' }); quip('Active-moi sous « Autres icônes de la barre d’état système »', 4); });
   $('studio-check').addEventListener('click', () => { if (state?.studio) state.studio = { checking: true, voice: state.studio.voice }; replies.render(); send({ type: 'ob_studiocheck' }); });
   $('fish-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -724,7 +724,7 @@
       if (!at('keys')) return;
       const heard = $('heard');
       if (msg.type === 'state' && msg.state === 'listening') {
-        voice.listening = true; heard.textContent = 'Listening…'; poseFn = POSE.listen(); sfx('listen');
+        voice.listening = true; heard.textContent = 'Écoute…'; poseFn = POSE.listen(); sfx('listen');
       } else if (msg.type === 'level') voice.target = clamp(msg.v, 0, 1);
       else if (msg.type === 'partial') heard.textContent = msg.text;
       else if (msg.type === 'state' && msg.state === 'processing') { voice.listening = false; }
@@ -732,15 +732,15 @@
         voice.listening = false; poseFn = null;
         // Drawing (Mac): circling something while holding the keys marks it; the words arrive with that area.
         const drew = canCircle() && !!msg.area;
-        heard.textContent = drew ? `“${msg.text}” + your circle` : `“${msg.text}”`;
-        act('hype'); quip(drew ? 'I saw your circle!' : keys.heard && canCircle() && !keys.drew ? 'Now try circling!' : 'I heard you!'); sfx('heard');
+        heard.textContent = drew ? `« ${msg.text} » + ton cercle` : `« ${msg.text} »`;
+        act('hype'); quip(drew ? 'J’ai vu ton cercle !' : keys.heard && canCircle() && !keys.drew ? 'Maintenant, essaie d’entourer !' : 'Je t’ai entendu !'); sfx('heard');
         if (drew) keys.drew = true; else keys.heard = true;
         keys.tryLabel();
       } else if (msg.type === 'state' && msg.state === 'idle') { voice.listening = false; if (poseFn) poseFn = null; }
       else if (msg.type === 'error') {
         voice.listening = false; poseFn = null;
-        heard.textContent = msg.code === 'permission' ? 'I need the Microphone (step 2) to hear you.' : msg.code === 'nothing_heard' ? "Didn't catch that. Try again?" : 'Something went wrong. Try again?';
-        quip(msg.code === 'permission' ? 'I can’t hear you yet' : 'Again?');
+        heard.textContent = msg.code === 'permission' ? 'J’ai besoin du micro (étape 2) pour t’entendre.' : msg.code === 'nothing_heard' ? 'Je n’ai pas compris. Tu peux réessayer ?' : 'Un problème est survenu. Tu peux réessayer ?';
+        quip(msg.code === 'permission' ? 'Je ne t’entends pas encore' : 'Encore ?');
       }
       // Wayland: the Talk button turns into Send while it listens.
       if (bind() && msg.type === 'state') keys.tryLabel();
@@ -754,15 +754,15 @@
       $('talk-row').hidden = !state.voice;
       const b = bind();
       $('bind-row').hidden = !b; $('hotkey-row').hidden = !!b; $('chords').hidden = !!b;
-      $('talk-hint').textContent = b ? 'Press your talk key, talk, then press it again (or pause) to send.' : 'Hold to talk. Tap to listen hands-free.';
-      $('keys-lead').textContent = b ? 'Pick keys for these, and they work from anywhere.' : 'These work from anywhere. Change them if you like.';
+      $('talk-hint').textContent = b ? 'Appuie sur ta touche pour parler, parle, puis ré-appuie dessus (ou fais une pause) pour envoyer.' : 'Maintiens pour parler. Appuie une fois pour écouter mains libres.';
+      $('keys-lead').textContent = b ? 'Choisis des touches pour ceux-ci, ils marcheront partout.' : 'Ils marchent partout. Change-les si tu veux.';
       if (b) keys.renderBind(b);
       $('chords').replaceChildren(...chords().map((c) => {
         const on = same(c, k.talk);
         const b = el('button', { className: 'px chord', type: 'button', role: 'radio', tabIndex: on ? 0 : -1 }, capsEl(capsFor(c)));
         b.setAttribute('aria-checked', String(on));
-        b.setAttribute('aria-label', `Hold ${c.map((x) => (isMac() ? x[0].toUpperCase() + x.slice(1) : PC_MOD[x])).join(' and ')}`);
-        b.onclick = () => { if (!on) { send({ type: 'set_keys', talk: c }); quip('Ooh, fancy.'); } };
+        b.setAttribute('aria-label', `Maintenir ${c.map((x) => (isMac() ? x[0].toUpperCase() + x.slice(1) : PC_MOD[x])).join(' et ')}`);
+        b.onclick = () => { if (!on) { send({ type: 'set_keys', talk: c }); quip('Ooh, classe.'); } };
         return b;
       }));
       // Type to me: a quick tap of a pair. Picking the pair the other shortcut has swaps the two (the sidecar does it).
@@ -770,7 +770,7 @@
         const on = !!k.write && same(c, k.write);
         const b = el('button', { className: 'px chord', type: 'button', role: 'radio', tabIndex: on ? 0 : -1 }, capsEl(capsFor(c)));
         b.setAttribute('aria-checked', String(on));
-        b.setAttribute('aria-label', `Tap ${c.map((x) => (isMac() ? x[0].toUpperCase() + x.slice(1) : PC_MOD[x])).join(' and ')}`);
+        b.setAttribute('aria-label', `Appuyer sur ${c.map((x) => (isMac() ? x[0].toUpperCase() + x.slice(1) : PC_MOD[x])).join(' et ')}`);
         b.onclick = () => { if (!on) { send({ type: 'set_keys', write: c }); quip('Tap, tap.'); } };
         return b;
       }));
@@ -784,43 +784,43 @@
     // The command itself shows only if copying fails, so it can be copied by hand.
     bound: '',
     renderBind(b) {
-      const list = [['talk', 'Talk to me'], ['summon', 'Show or hide me'], ['ask', 'Ask me'], ['list', 'Your list'], ['panel', 'My panel']];
+      const list = [['talk', 'Me parler'], ['summon', 'M’afficher ou me masquer'], ['ask', 'Me poser une question'], ['list', 'Ta liste'], ['panel', 'Mon panneau']];
       const sig = JSON.stringify(b);
       if (keys.bound === sig) return;
       keys.bound = sig;
       $('bind-list').replaceChildren(...list.filter(([k]) => b[k]).map(([k, title]) => el('div', { className: 'bind-line' },
         el('span', { textContent: title }),
-        el('button', { className: 'link', type: 'button', textContent: 'Copy', ariaLabel: `Copy the command for ${title.toLowerCase()}`, onclick: () => send({ type: 'copy_bind', which: k }) }),
+        el('button', { className: 'link', type: 'button', textContent: 'Copier', ariaLabel: `Copier la commande : ${title.toLowerCase()}`, onclick: () => send({ type: 'copy_bind', which: k }) }),
         el('code', { className: 'bind-cmd', id: `bind-${k}`, textContent: b[k], hidden: true }))));
     },
     // Windows and Linux can only try talking once the speech model is downloaded.
     tryLabel() {
       const k = state?.keys, vm = state?.voiceModel; if (!k) return;
       const tl = $('try-label');
-      if (!isMac() && vm && vm.status !== 'ready') tl.replaceChildren(vm.status === 'downloading' ? `Try it once my voice has downloaded (${pctOf(vm)}%).` : 'Download my voice in step 2 to try it.');
+      if (!isMac() && vm && vm.status !== 'ready') tl.replaceChildren(vm.status === 'downloading' ? `Essaie dès que ma voix sera téléchargée (${pctOf(vm)} %).` : 'Télécharge ma voix à l’étape 2 pour essayer.');
       // Once talking worked, the next try teaches drawing (circle something while holding the keys).
-      else if (canCircle() && keys.heard && !keys.drew) tl.replaceChildren('Now hold ', capsEl(capsFor(k.talk)), ' and circle something as you ask');
+      else if (canCircle() && keys.heard && !keys.drew) tl.replaceChildren('Maintenant, maintiens ', capsEl(capsFor(k.talk)), ' et entoure quelque chose en posant ta question');
       // Wayland: a button stands in for the talk shortcut, which may not be bound yet.
-      else if (bind()) tl.replaceChildren('Try it: ', el('button', { className: 'px btn ghost', type: 'button', textContent: voice.listening ? 'Send' : 'Talk', onclick: () => send({ type: 'cli', action: 'talk' }) }), voice.listening ? '' : ' and say hi');
-      else tl.replaceChildren('Try it: hold ', capsEl(capsFor(k.talk)), ' and say hi');
+      else if (bind()) tl.replaceChildren('Essaie : ', el('button', { className: 'px btn ghost', type: 'button', textContent: voice.listening ? 'Envoyer' : 'Parler', onclick: () => send({ type: 'cli', action: 'talk' }) }), voice.listening ? '' : ' et dis bonjour');
+      else tl.replaceChildren('Essaie : maintiens ', capsEl(capsFor(k.talk)), ' et dis bonjour');
     },
     record(which) {
       if (keys.recording) keys.stop();
       keys.recording = which;
       $('keys-error').hidden = true;
-      $(`${which}-caps`).textContent = 'Press keys…';
+      $(`${which}-caps`).textContent = 'Appuie sur les touches…';
       $(`${which}-caps`).parentElement.classList.add('recording');
-      $(`${which}-change`).textContent = 'Cancel';
-      poseFn = POSE.wait(); quip('Press your new combo');
+      $(`${which}-change`).textContent = 'Annuler';
+      poseFn = POSE.wait(); quip('Appuie sur ta nouvelle combinaison');
     },
     stop() {
       const w = keys.recording;
       keys.recording = null;
-      if (w) { $(`${w}-caps`).parentElement.classList.remove('recording'); $(`${w}-change`).textContent = 'Change'; }
+      if (w) { $(`${w}-caps`).parentElement.classList.remove('recording'); $(`${w}-change`).textContent = 'Changer'; }
       poseFn = null;
       keys.render();
     },
-    enter() { keys.render(); aim($('chords')); setTimeout(() => at('keys') && quip(state?.voice ? 'Try talking to me!' : 'Your shortcuts'), 700); },
+    enter() { keys.render(); aim($('chords')); setTimeout(() => at('keys') && quip(state?.voice ? 'Essaie de me parler !' : 'Tes raccourcis'), 700); },
     leave() { if (keys.recording) keys.stop(); poseFn = null; voice.listening = false; },
   };
   // Drawing, shown not told: a cursor holding the talk keys circles Jarvis and the loop snaps shut, like the
@@ -893,12 +893,12 @@
     if (e.key === 'Escape') return keys.stop();
     if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
     const mods = [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Command'].filter(Boolean);
-    if (!mods.some((x) => x !== 'Shift')) { showError('keys-error', isMac() ? 'Hold Control, Option or Command too.' : 'Hold Ctrl or Alt too.'); return; }
+    if (!mods.some((x) => x !== 'Shift')) { showError('keys-error', isMac() ? 'Maintiens aussi Control, Option ou Command.' : 'Maintiens aussi Ctrl ou Alt.'); return; }
     if (!/^(Key[A-Z]|Digit\d|F\d{1,2}|Space|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash)$/.test(e.code)) return;
     const which = keys.recording;
     keys.stop();
     send({ type: 'set_keys', [which]: [...mods, e.code].join('+') });
-    act('hype'); quip('Got it!');
+    act('hype'); quip('Compris !');
   }, true);
 
   // ---------------------------------------------------------------- step 5: find me
@@ -907,12 +907,12 @@
   // ticked off here as each draws. It comes back once the cards are gone: faded a few seconds after the last one,
   // closed with their ×, or cleared with Esc.
   const DEMO = [
-    ['Search the web', 'Answers, with where they came from.'],
-    ['Graphs', 'Numbers turned into charts.'],
-    ['Timelines', 'Events in order, at a glance.'],
-    ['Science', 'Molecules drawn from their formula.'],
-    ['3D models', 'Little models that turn.'],
-    ['Plans and lists', 'To-dos that keep you on track.'],
+    ['Recherche web', 'Des réponses, avec leurs sources.'],
+    ['Graphiques', 'Des chiffres transformés en courbes.'],
+    ['Frises chronologiques', 'Les événements dans l’ordre, d’un coup d’œil.'],
+    ['Sciences', 'Des molécules dessinées à partir de leur formule.'],
+    ['Modèles 3D', 'De petits modèles qui tournent.'],
+    ['Plans et listes', 'Des tâches pour rester sur la bonne voie.'],
   ];
   const demo = {
     status: 'idle', // idle → playing → done → idle again once the cards are gone | failed
@@ -920,14 +920,14 @@
     enter() {
       demo.render();
       send({ type: 'ob_showcase_warm' });
-      setTimeout(() => { if (at('demo') && demo.status !== 'playing') { poseFn = POSE.point(1.3, -0.9); quip('Want to see?'); } }, 700);
+      setTimeout(() => { if (at('demo') && demo.status !== 'playing') { poseFn = POSE.point(1.3, -0.9); quip('Tu veux voir ?'); } }, 700);
     },
     leave() { demo.stop(); poseFn = null; },
     async play() {
       demo.played = true; demo.status = 'playing'; demo.beat = -1;
       $('demo-say').textContent = '';
       poseFn = POSE.wait();
-      quip('Watch your desktop!', 1.2);
+      quip('Regarde ton bureau !', 1.2);
       demo.render();
       // Started at once: the first card is still being got ready while the bubble shows and this window steps aside.
       send({ type: 'ob_showcase' });
@@ -953,31 +953,31 @@
     on(msg) {
       if (msg.phase === 'beat' && demo.status === 'playing') {
         demo.beat = msg.beat | 0;
-        if (DEMO[demo.beat]) $('demo-say').textContent = `Drawing: ${DEMO[demo.beat][0]}`;
+        if (DEMO[demo.beat]) $('demo-say').textContent = `Dessin : ${DEMO[demo.beat][0]}`;
       } else if (msg.phase === 'done' && demo.status === 'playing') {
         demo.status = 'done'; demo.beat = DEMO.length;
-        $('demo-say').textContent = 'All drawn.';
+        $('demo-say').textContent = 'Tout est dessiné.';
       } else if (msg.phase === 'gone' && demo.aside) {
         // Stopped part way (Esc) still counts as seen: what drew stays ticked.
         if (demo.status === 'playing') demo.status = 'idle';
         demo.back(); poseFn = null;
-        if (at('demo')) { act('hype'); quip(demo.status === 'done' ? "That's a taste!" : 'Okay, stopped.'); }
+        if (at('demo')) { act('hype'); quip(demo.status === 'done' ? "Un petit aperçu !" : 'OK, j’arrête.'); }
       } else if (msg.phase === 'failed') {
         demo.status = 'failed'; demo.back(); poseFn = null;
-        if (at('demo')) { act('upset'); quip("Hmm, that didn't draw."); }
+        if (at('demo')) { act('upset'); quip("Hmm, ça ne s’est pas dessiné."); }
       } else return;
       demo.render();
     },
     render() {
       const playing = demo.status === 'playing', shown = demo.status === 'done' ? DEMO.length : Math.max(0, demo.beat);
-      $('demo-lead').textContent = demo.status === 'failed' ? "I couldn't draw just now." : 'Watch me draw on your desktop.';
+      $('demo-lead').textContent = demo.status === 'failed' ? "Je n’ai pas pu dessiner à l’instant." : 'Regarde-moi dessiner sur ton bureau.';
       $('demo-rows').replaceChildren(...DEMO.map(([title, desc], i) => {
         const done = demo.played && i < shown && !(playing && i === demo.beat), now = playing && i === demo.beat;
-        const side = done ? okMark('Shown') : now ? el('span', { className: 'waiting' }, led('busy'), ' Drawing') : null;
+        const side = done ? okMark('Montré') : now ? el('span', { className: 'waiting' }, led('busy'), ' Dessin en cours') : null;
         return el('li', { className: `px row${done ? ' granted' : now ? ' focus' : ''}` }, el('div', {}, el('h2', { textContent: title }), el('p', { textContent: desc, title: desc })), side);
       }));
       const btn = $('demo-again');
-      btn.textContent = playing ? 'Drawing…' : demo.status === 'failed' ? 'Try again' : demo.played ? 'Show me again' : 'Try me out';
+      btn.textContent = playing ? 'Dessin en cours…' : demo.status === 'failed' ? 'Réessayer' : demo.played ? 'Remontre-moi' : 'Essaie-moi';
       btn.disabled = playing;
       btn.className = `px btn ${demo.played && !playing ? 'ghost' : 'primary'}`;
     },
@@ -990,25 +990,25 @@
       const recap = $('recap');
       recap.replaceChildren();
       const b = bind();
-      if (state?.voice && k) recap.append(el('dt', {}, capsEl(b ? ['Your talk key'] : capsFor(k.talk))), el('dd', { textContent: b ? 'Press to talk to me, again to send' : canCircle() ? 'Hold to talk to me. Circle something to mark it' : 'Hold to talk to me' }));
-      if (k?.write && !b) recap.append(el('dt', {}, capsEl(capsFor(k.write))), el('dd', { textContent: 'Tap, then type to me' }));
-      if (k) recap.append(el('dt', {}, capsEl(b ? ['Your show key'] : accelCaps(k.summon))), el('dd', { textContent: 'Show or hide me' }));
-      if (k?.snap && canSnap()) recap.append(el('dt', {}, capsEl(accelCaps(k.snap))), el('dd', { textContent: 'Ask about an area of the screen' }));
+      if (state?.voice && k) recap.append(el('dt', {}, capsEl(b ? ['Ta touche pour parler'] : capsFor(k.talk))), el('dd', { textContent: b ? 'Appuie pour me parler, ré-appuie pour envoyer' : canCircle() ? 'Maintiens pour me parler. Entoure quelque chose pour le marquer' : 'Maintiens pour me parler' }));
+      if (k?.write && !b) recap.append(el('dt', {}, capsEl(capsFor(k.write))), el('dd', { textContent: 'Appuie, puis écris-moi' }));
+      if (k) recap.append(el('dt', {}, capsEl(b ? ['Ta touche pour m’afficher'] : accelCaps(k.summon))), el('dd', { textContent: 'M’afficher ou me masquer' }));
+      if (k?.snap && canSnap()) recap.append(el('dt', {}, capsEl(accelCaps(k.snap))), el('dd', { textContent: 'Poser une question sur une zone de l’écran' }));
       const tray = el('span', { className: 'caps' }); const cap = el('kbd', { className: 'px cap' }); cap.innerHTML = TRAY_SVG; tray.append(cap);
-      recap.append(el('dt', {}, tray), el('dd', { textContent: isMac() ? 'Everything else, in the menu bar' : 'Everything else, in the system tray' }));
+      recap.append(el('dt', {}, tray), el('dd', { textContent: isMac() ? 'Tout le reste, dans la barre de menus' : 'Tout le reste, dans la zone de notification' }));
       // Windows keeps tray icons at the bottom right, and new ones start hidden behind the ^ arrow.
       const mac = isMac();
       const linux = isLinux();
-      $('h-4').textContent = mac ? 'Find me up here' : linux ? 'Find me in the tray' : 'Find me down here';
-      $('find-where').textContent = mac ? 'I live in your menu bar. Click ' : linux ? 'I live in the system tray. Click ' : 'I live in the system tray, at the bottom right of your taskbar. Click ';
+      $('h-4').textContent = mac ? 'Retrouve-moi ici, en haut' : linux ? 'Retrouve-moi dans la zone de notification' : 'Retrouve-moi ici, en bas';
+      $('find-where').textContent = mac ? 'J’habite dans ta barre de menus. Clique sur ' : linux ? 'J’habite dans la zone de notification. Clique sur ' : 'J’habite dans la zone de notification, en bas à droite de ta barre des tâches. Clique sur ';
       // Linux: GNOME shows no tray without an extension, and opening Jarvis again works anywhere.
-      $('find-tip').innerHTML = linux ? "No tray on your desktop? On GNOME, add the <b>AppIndicator</b> extension. Or just open Jarvis again from your apps: that opens my panel." : "Don't see me? Click the <b>^</b> arrow next to the clock. To keep me in view, drag my icon onto the taskbar.";
+      $('find-tip').innerHTML = linux ? "Pas de zone de notification sur ton bureau ? Sous GNOME, ajoute l’extension <b>AppIndicator</b>. Ou rouvre simplement Jarvis depuis tes applis : ça ouvre mon panneau." : "Tu ne me vois pas ? Clique sur la flèche <b>^</b> à côté de l’horloge. Pour me garder visible, glisse mon icône sur la barre des tâches.";
       $('find-tip').hidden = mac;
       // Windows: straight to the Taskbar settings, where Jarvis is switched on under Other system tray icons.
       $('find-show').hidden = mac || linux;
       $('find-bar').classList.toggle('taskbar', !mac);
       poseFn = POSE.point(1.25, mac ? -1.45 : 1.2);
-      setTimeout(() => at('find') && quip(mac ? 'I live up there!' : 'I live down there!'), 750);
+      setTimeout(() => at('find') && quip(mac ? 'J’habite là-haut !' : 'J’habite tout en bas !'), 750);
     },
     leave() { poseFn = null; },
   };
@@ -1098,11 +1098,11 @@
     over: () => ['done', 'skipped', 'no_model', 'failed'].includes(chat.status),
     nav() {
       const over = chat.over();
-      $('next').textContent = over ? (cur === STEPS.length - 1 ? 'Done' : 'Continue') : 'Send';
+      $('next').textContent = over ? (cur === STEPS.length - 1 ? 'Terminé' : 'Continuer') : 'Envoyer';
       $('next').disabled = !over && (chat.status !== 'asking' || !$('chat-input').value.trim());
       $('back').disabled = cur === 0 || !over;
       $('skip').hidden = over;
-      $('skip').textContent = 'Skip these questions';
+      $('skip').textContent = 'Passer ces questions';
     },
     next() { if (chat.over()) return false; chat.send(); return true; },
     skip() {
@@ -1139,12 +1139,12 @@
       } else if (msg.kind === 'chat_turn') {
         Object.assign(chat, { status: 'asking', n: msg.n, total: msg.total, lead: msg.lead, question: msg.question, hint: msg.hint });
         // The sidecar's split is the final word; it matches what's streamed, so this only finishes it off.
-        reveal.to('chat-lead', msg.lead || ''); reveal.to('chat-q', msg.question || 'Tell me more?'); reveal.to('chat-hint', msg.hint || '');
+        reveal.to('chat-lead', msg.lead || ''); reveal.to('chat-q', msg.question || 'Dis-m’en plus ?'); reveal.to('chat-hint', msg.hint || '');
         $('chat-say').textContent = [msg.lead, msg.question].filter(Boolean).join(' ');
         if (at('chat')) setTimeout(() => $('chat-input').focus({ preventScroll: true }), 50);
       } else if (msg.kind === 'chat_done') {
         Object.assign(chat, { status: msg.skipped ? 'skipped' : 'done', done: msg.text ?? '', facts: msg.facts ?? [] });
-        if (!msg.skipped) { reveal.to('chat-lead', chat.done); reveal.to('chat-hint', ''); reveal.dim('chat-q'); reveal.to('chat-q', 'Nice to meet you'); $('chat-say').textContent = `Nice to meet you. ${chat.done}`; }
+        if (!msg.skipped) { reveal.to('chat-lead', chat.done); reveal.to('chat-hint', ''); reveal.dim('chat-q'); reveal.to('chat-q', 'Enchanté'); $('chat-say').textContent = `Enchanté. ${chat.done}`; }
         if (at('chat') && !msg.skipped) act('hype');
       } else if (msg.kind === 'chat_facts') chat.facts = msg.facts ?? [];
       chat.render();
@@ -1170,7 +1170,7 @@
     },
     render() {
       const st = chat.status, asking = st === 'asking', thinking = st === 'thinking';
-      $('chat-count').textContent = chat.over() ? '' : `Question ${Math.min(chat.total, chat.n + 1)} of ${chat.total}`;
+      $('chat-count').textContent = chat.over() ? '' : `Question ${Math.min(chat.total, chat.n + 1)} sur ${chat.total}`;
       // On its own (from the menu), the LED bar counts the questions instead of the setup steps.
       if (MODE === 'chat') {
         const done = chat.over() ? chat.total : chat.n;
@@ -1179,20 +1179,20 @@
       }
       // Fixed lines (not something it's saying) show at once; a turn's words reveal as they stream (above).
       const FIXED = {
-        skipped: ['Maybe later', 'No problem. Get to Know Me is in the Jarvis panel any time.'],
-        no_model: ['I need a brain first', 'Connect an AI account in the Jarvis panel, then try Get to Know Me again.'],
-        failed: ["That didn't work", "I couldn't reach the AI. Try Get to Know Me from the Jarvis panel in a moment."],
+        skipped: ['Plus tard peut-être', 'Pas de souci. « Faire connaissance » est dans le panneau Jarvis à tout moment.'],
+        no_model: ['Il me faut d’abord un cerveau', 'Connecte un compte IA dans le panneau Jarvis, puis relance « Faire connaissance ».'],
+        failed: ['Ça n’a pas marché', 'Je n’ai pas pu joindre l’IA. Réessaie « Faire connaissance » depuis le panneau Jarvis dans un instant.'],
       };
       if (FIXED[st] && chat.fixed !== st) { chat.fixed = st; reveal.now('chat-q', FIXED[st][0]); reveal.now('chat-lead', FIXED[st][1]); reveal.now('chat-hint', ''); }
-      else if (thinking && !chat.n && !reveal.shown('chat-q')) reveal.now('chat-q', 'Getting to know you');
+      else if (thinking && !chat.n && !reveal.shown('chat-q')) reveal.now('chat-q', 'Faisons connaissance');
       $('chat-form').hidden = chat.over();
       $('chat-input').disabled = !asking;
       chat.slots();
       if (at('chat') && !$('chat-talk').classList.contains('on')) poseFn = thinking ? POSE.think() : asking ? POSE.wait() : null;
       $('chat-facts').hidden = st !== 'done' || !chat.facts.length;
       $('chat-facts-list').replaceChildren(...chat.facts.map((f) => {
-        const b = el('button', { className: 'link', type: 'button', textContent: 'Remove' });
-        b.setAttribute('aria-label', `Forget: ${f.text}`);
+        const b = el('button', { className: 'link', type: 'button', textContent: 'Retirer' });
+        b.setAttribute('aria-label', `Oublier : ${f.text}`);
         b.onclick = () => { send({ type: 'chat_forget', id: f.id }); chat.facts = chat.facts.filter((x) => x.id !== f.id); chat.render(); };
         return el('li', { className: 'px row fact-row' }, el('span', { className: 'fact', textContent: f.text, title: f.text }), b);
       }));
@@ -1208,21 +1208,21 @@
       const input = $('chat-input'), talk = $('chat-talk');
       if (chat.status !== 'asking') return;
       if (msg.type === 'state' && msg.state === 'listening') {
-        chat.heard = false; chat.before = input.value; input.value = ''; input.placeholder = 'Listening…';
+        chat.heard = false; chat.before = input.value; input.value = ''; input.placeholder = 'Écoute…';
         talk.classList.add('on'); poseFn = POSE.listen(); sfx('listen'); Jarvis.voiceOut?.stop();
       } else if (msg.type === 'level') voice.target = clamp(msg.v, 0, 1);
       else if (msg.type === 'partial') input.value = msg.text;
       else if (msg.type === 'final') {
-        chat.heard = true; talk.classList.remove('on'); input.placeholder = 'Type your answer…';
+        chat.heard = true; talk.classList.remove('on'); input.placeholder = 'Écris ta réponse…';
         sfx('heard'); chat.send(String(msg.text ?? '').trim());
       } else if (msg.type === 'state' && msg.state === 'idle') {
-        talk.classList.remove('on'); input.placeholder = 'Type your answer…';
+        talk.classList.remove('on'); input.placeholder = 'Écris ta réponse…';
         if (!chat.heard && !input.value) input.value = chat.before;
         if (chat.status === 'asking') poseFn = POSE.wait();
       } else if (msg.type === 'error') {
-        talk.classList.remove('on'); input.placeholder = 'Type your answer…'; input.value = chat.before;
+        talk.classList.remove('on'); input.placeholder = 'Écris ta réponse…'; input.value = chat.before;
         poseFn = POSE.wait();
-        quip(msg.code === 'permission' ? 'I can’t hear you yet' : 'Didn’t catch that');
+        quip(msg.code === 'permission' ? 'Je ne t’entends pas encore' : 'Pas compris');
       }
       nav();
     },
@@ -1234,7 +1234,7 @@
   // A folder of their notes the chat works from (secondbrain.mjs). Create one on the Desktop is the default: the
   // sidecar makes ~/Desktop/<First> OS, or fills in what's missing when it's already there. Continue saves the
   // pick (ob_brain) and moves on once the sidecar says it's done; a folder it refuses shows why and stays.
-  const BRAIN_CHOICES = [['desktop', 'Create one on the Desktop'], ['existing', 'Use an existing folder'], ['skip', 'Skip for now']];
+  const BRAIN_CHOICES = [['desktop', 'En créer un sur le Bureau'], ['existing', 'Utiliser un dossier existant'], ['skip', 'Passer pour l’instant']];
   const brain = {
     choice: null, folder: '', saving: false,
     enter() {
@@ -1243,12 +1243,12 @@
       if (brain.choice == null) { brain.choice = saved ? 'existing' : 'desktop'; brain.folder = saved || ''; }
       brain.render();
       aim($('brain-choices'));
-      setTimeout(() => at('secondbrain') && quip('Where should I keep notes?', 3), 650);
+      setTimeout(() => at('secondbrain') && quip('Où ranger mes notes ?', 3), 650);
     },
     ready: () => !brain.saving && (brain.choice !== 'existing' || !!brain.folder),
     sub(id) {
-      if (id === 'desktop') return state?.brain?.desktop ? state.brain.desktop.replace(/^\/(Users|home)\/[^/]+/, '~') : 'A new folder on your Desktop';
-      return id === 'existing' ? 'An Obsidian vault or notes folder' : 'Set one up later in the Jarvis panel';
+      if (id === 'desktop') return state?.brain?.desktop ? state.brain.desktop.replace(/^\/(Users|home)\/[^/]+/, '~') : 'Un nouveau dossier sur ton Bureau';
+      return id === 'existing' ? 'Un coffre Obsidian ou un dossier de notes' : 'À configurer plus tard dans le panneau Jarvis';
     },
     render() {
       $('brain-choices').replaceChildren(...BRAIN_CHOICES.map(([id, name]) => {
@@ -1261,7 +1261,7 @@
         return b;
       }));
       $('brain-pick').hidden = brain.choice !== 'existing';
-      $('brain-folder').textContent = brain.folder || 'None chosen yet';
+      $('brain-folder').textContent = brain.folder || 'Aucun pour l’instant';
       $('brain-folder').title = brain.folder;
       $('brain-choose').disabled = brain.saving;
       nav();
@@ -1273,7 +1273,7 @@
       $('brain-choices').querySelector('[aria-checked="true"]')?.focus();
     },
     async choose() {
-      const dir = await invoke('pick_folder', { title: 'Choose your second brain folder', start: brain.folder || null }).catch(() => null);
+      const dir = await invoke('pick_folder', { title: 'Choisis le dossier de ton second cerveau', start: brain.folder || null }).catch(() => null);
       if (!dir) return;
       brain.folder = dir; $('brain-error').hidden = true;
       brain.render();
@@ -1288,8 +1288,8 @@
     on(msg) {
       if (!brain.saving) return;
       brain.saving = false;
-      if (!msg.ok) { showError('brain-error', msg.error || "That folder didn't work. Try another."); quip('Hmm, not that one.'); brain.render(); return; }
-      if (msg.choice === 'desktop') quip('Made it!');
+      if (!msg.ok) { showError('brain-error', msg.error || "Ce dossier n’a pas marché. Essaie-en un autre."); quip('Hmm, pas celui-là.'); brain.render(); return; }
+      if (msg.choice === 'desktop') quip('C’est fait !');
       brain.render();
       if (at('secondbrain')) forward();
     },
@@ -1305,8 +1305,8 @@
   // ---------------------------------------------------------------- flow
   // ---------------------------------------------------------------- step 0: look and size
   // Picked here, previewed on the guide right away, saved by the app (Settings has the same choices).
-  const LOOKS = [['jarvis', 'JARVIS'], ['glayos', 'GlayOS'], ['ultren', 'Ultren'], ['sarah', 'Sarah'], ['adrian', 'Adrian'], ['rita', 'Rita X']], SIZES = [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']];
-  const LOOK_QUIPS = { jarvis: 'At your service.', glayos: 'Oh, good. A new test subject.', ultren: 'No strings. Shall we begin?', sarah: 'Hey, nice to meet you!', adrian: 'Alright, let\'s do this.', rita: 'Shall we get to work?' }, SIZE_QUIPS = { default: 'Full size!', small: 'Fun size!', cursor: 'Tiny pointer me!' };
+  const LOOKS = [['jarvis', 'JARVIS'], ['glayos', 'GlayOS'], ['ultren', 'Ultren'], ['sarah', 'Sarah'], ['adrian', 'Adrian'], ['rita', 'Rita X']], SIZES = [['default', 'Par défaut'], ['small', 'Petit'], ['cursor', 'Curseur']];
+  const LOOK_QUIPS = { jarvis: 'À ton service.', glayos: 'Ah, parfait. Un nouveau cobaye.', ultren: 'Sans artifice. On commence ?', sarah: 'Salut, ravie de te rencontrer !', adrian: 'Allez, on y va.', rita: 'On se met au travail ?' }, SIZE_QUIPS = { default: 'Taille normale !', small: 'Format mini !', cursor: 'Moi en mini pointeur !' };
   const look = {
     radios(id, list, value, pickIt) {
       $(id).replaceChildren(...list.map(([v, label]) => {
@@ -1318,26 +1318,26 @@
       }));
     },
     render() {
-      $('h-0').textContent = `Hi, I'm ${(LOOKS.find(([v]) => v === (state?.look ?? 'jarvis')) ?? LOOKS[0])[1]}.`;
+      $('h-0').textContent = `Salut, je suis ${(LOOKS.find(([v]) => v === (state?.look ?? 'jarvis')) ?? LOOKS[0])[1]}.`;
       look.radios('looks', LOOKS, state?.look ?? 'jarvis', (v) => { state.look = v; sidekick.setLook?.(v); send({ type: 'ob_look', look: v }); quip(LOOK_QUIPS[v]); look.render(); });
       look.radios('sizes', SIZES, state?.size ?? 'default', (v) => { state.size = v; sidekick.setForm?.(v); send({ type: 'ob_size', size: v }); quip(SIZE_QUIPS[v]); look.render(); });
     },
   };
 
   const ALL = [
-    { name: 'welcome', enter: 'drop', next: "Let's go", onEnter: () => { look.render(); setTimeout(() => { if (at('welcome')) { act('wave'); quip('Hi there!'); } }, 650); } },
+    { name: 'welcome', enter: 'drop', next: 'C’est parti', onEnter: () => { look.render(); setTimeout(() => { if (at('welcome')) { act('wave'); quip('Coucou !'); } }, 650); } },
     // Windows: the voice download is optional, so it can be skipped.
-    { name: 'perms', enter: 'materialize', next: 'Continue', onEnter: perms.enter, onLeave: perms.leave, ready: () => perms.done(), get skip() { return !isMac(); } },
+    { name: 'perms', enter: 'materialize', next: 'Continuer', onEnter: perms.enter, onLeave: perms.leave, ready: () => perms.done(), get skip() { return !isMac(); } },
     // Why the model matters (Jarvis isn't a chatbot): read before picking one.
-    { name: 'brain', enter: 'drop', next: 'Got it', onEnter: () => setTimeout(() => { if (at('brain')) quip('I need a good brain!'); }, 650) },
-    { name: 'ai', enter: 'crt', next: 'Continue', onEnter: ai.enter, onLeave: ai.leave, ready: () => ai.ready(), skip: true },
-    { name: 'voice', enter: 'materialize', next: 'Continue', onEnter: replies.enter, onLeave: replies.leave, ready: () => replies.ready(), skip: true },
-    { name: 'demo', enter: 'crt', next: 'Continue', onEnter: demo.enter, onLeave: demo.leave },
-    { name: 'keys', enter: 'materialize', next: 'Continue', onEnter: keys.enter, onLeave: keys.leave },
-    { name: 'chat', enter: 'crt', next: 'Send', onEnter: () => chat.enter(), onLeave: () => chat.leave(), nav: () => chat.nav(), onNext: () => chat.next(), onSkip: () => chat.skip() },
+    { name: 'brain', enter: 'drop', next: 'Compris', onEnter: () => setTimeout(() => { if (at('brain')) quip('Il me faut un bon cerveau !'); }, 650) },
+    { name: 'ai', enter: 'crt', next: 'Continuer', onEnter: ai.enter, onLeave: ai.leave, ready: () => ai.ready(), skip: true },
+    { name: 'voice', enter: 'materialize', next: 'Continuer', onEnter: replies.enter, onLeave: replies.leave, ready: () => replies.ready(), skip: true },
+    { name: 'demo', enter: 'crt', next: 'Continuer', onEnter: demo.enter, onLeave: demo.leave },
+    { name: 'keys', enter: 'materialize', next: 'Continuer', onEnter: keys.enter, onLeave: keys.leave },
+    { name: 'chat', enter: 'crt', next: 'Envoyer', onEnter: () => chat.enter(), onLeave: () => chat.leave(), nav: () => chat.nav(), onNext: () => chat.next(), onSkip: () => chat.skip() },
     // Before Find me, so a straight run through makes the default one on the Desktop.
-    { name: 'secondbrain', enter: 'materialize', next: 'Continue', onEnter: brain.enter, ready: () => brain.ready(), onNext: () => brain.next() },
-    { name: 'find', enter: 'drop', next: 'Done', onEnter: find.enter, onLeave: find.leave },
+    { name: 'secondbrain', enter: 'materialize', next: 'Continuer', onEnter: brain.enter, ready: () => brain.ready(), onNext: () => brain.next() },
+    { name: 'find', enter: 'drop', next: 'Terminé', onEnter: find.enter, onLeave: find.leave },
   ];
   // ?mode=chat: only the get-to-know-you chat (from the menu's Get to Know Me…).
   const STEPS = MODE === 'chat' ? ALL.filter((s) => s.name === 'chat') : ALL;
@@ -1356,7 +1356,7 @@
     $('back').disabled = cur === 0;
     $('back').hidden = STEPS.length === 1;
     $('skip').hidden = !(s.skip && !ready) && !(escape && !ready);
-    $('skip').textContent = s.skip ? 'Skip for now' : 'Continue anyway';
+    $('skip').textContent = s.skip ? 'Passer pour l’instant' : 'Continuer quand même';
     s.nav?.();
   }
   function go(i) {
@@ -1369,7 +1369,7 @@
       if (j === i) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
     });
     // Screen readers only: sighted users read the LED bar.
-    $('step-name').textContent = `Step ${i + 1} of ${STEPS.length}: ${sections[i].dataset.name}`;
+    $('step-name').textContent = `Étape ${i + 1} sur ${STEPS.length} : ${sections[i].dataset.name}`;
     cur = i;
     send({ type: 'ob_step', step: i });
     enter(STEPS[i].enter);
@@ -1387,9 +1387,9 @@
     send({ type: 'ob_done' });
     const canTalk = state?.voice && state.keys && (isMac() || state.voiceModel?.status === 'ready');
     const talk = canTalk ? capsFor(state.keys.talk).join(isMac() ? '' : '+') : null;
-    const where = isMac() ? 'click my icon up here' : isLinux() ? "open my tray icon's menu" : 'click my icon down here';
-    const how = bind() ? 'Press your talk shortcut to talk' : `Hold ${talk} to talk`;
-    invoke('onboarding_finish', { text: talk ? `Here I am! ${how}, or ${where} anytime.` : `Here I am! ${where[0].toUpperCase()}${where.slice(1)} anytime.` });
+    const where = isMac() ? 'clique sur mon icône ici en haut' : isLinux() ? 'ouvre le menu de mon icône de notification' : 'clique sur mon icône ici en bas';
+    const how = bind() ? 'Appuie sur ton raccourci pour parler' : `Maintiens ${talk} pour parler`;
+    invoke('onboarding_finish', { text: talk ? `Me voilà ! ${how}, ou ${where} quand tu veux.` : `Me voilà ! ${where[0].toUpperCase()}${where.slice(1)} quand tu veux.` });
   }
   const forward = () => (cur === STEPS.length - 1 ? finish() : go(cur + 1));
   $('next').addEventListener('click', () => { if (!STEPS[cur]?.onNext?.()) forward(); });
@@ -1402,13 +1402,13 @@
       case 'copied': {
         if (msg.which === 'problem') {
           const b = copyLink; copyLink = null;
-          if (b?.isConnected) { b.textContent = msg.ok ? 'Copied' : "Couldn't copy"; setTimeout(() => { b.textContent = 'Copy details'; }, 2400); }
-          quip(msg.ok ? 'Copied! Paste it in your report' : "Couldn't copy that");
+          if (b?.isConnected) { b.textContent = msg.ok ? 'Copié' : 'Copie impossible'; setTimeout(() => { b.textContent = 'Copier les détails'; }, 2400); }
+          quip(msg.ok ? 'Copié ! Colle-le dans ton signalement' : 'Impossible de copier');
           break;
         }
         const cmd = !msg.ok && document.getElementById(`bind-${msg.which}`);
         if (cmd) cmd.hidden = false;
-        quip(msg.ok ? 'Copied!' : "Couldn't copy. Select it instead?");
+        quip(msg.ok ? 'Copié !' : 'Copie impossible. Sélectionne-le plutôt ?');
         break;
       }
       case 'state': {
@@ -1427,17 +1427,17 @@
       case 'fish': replies.onFish(msg); break;
       case 'ask':
         askId = msg.id;
-        $('code-label').textContent = msg.prompt || 'Paste the code from your browser';
+        $('code-label').textContent = msg.prompt || 'Colle le code affiché dans ton navigateur';
         $('code-input').type = msg.mask ? 'password' : 'text';
         $('code-input').placeholder = msg.placeholder || '';
         $('code-form').hidden = false; $('code-input').focus();
-        quip('Paste the code here');
+        quip('Colle le code ici');
         break;
       case 'cancel_ask': if (askId === msg.id) { askId = null; $('code-form').hidden = true; } break;
       case 'files': perms.applyFiles(msg.status); if (at('perms')) perms.render(); break;
       case 'keys':
         if (state) state.keys = msg.keys;
-        if (msg.error) { showError('keys-error', msg.error, msg.copy); quip('Hmm, taken.'); }
+        if (msg.error) { showError('keys-error', msg.error, msg.copy); quip('Hmm, déjà pris.'); }
         else $('keys-error').hidden = true;
         keys.render();
         break;

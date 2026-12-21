@@ -550,9 +550,9 @@
       } });
       await rest(x + w, y + h);
     },
-    async copy(m) { sfx('tick'); leaveAfter(toast('Copied to your clipboard', m.text), 1800); },
-    async open(m) { let h = m.url; try { h = new URL(m.url).hostname.replace(/^www\./, ''); } catch {} sfx('whoosh'); leaveAfter(toast(`Opening ${h}`, m.url, { spin: true }), 1800); },
-    async handoff(m) { sfx('toolstart'); leaveAfter(toast('Handed off', m.task || m.text || m.label || '', { spin: true }), 2200); },
+    async copy(m) { sfx('tick'); leaveAfter(toast('Copié dans le presse-papiers', m.text), 1800); },
+    async open(m) { let h = m.url; try { h = new URL(m.url).hostname.replace(/^www\./, ''); } catch {} sfx('whoosh'); leaveAfter(toast(`Ouverture de ${h}`, m.url, { spin: true }), 1800); },
+    async handoff(m) { sfx('toolstart'); leaveAfter(toast('Transmis', m.task || m.text || m.label || '', { spin: true }), 2200); },
     async button(m) {
       const k = 1.15, w = Math.round(textW(m.text, CHIP(k)) + 34), h = 32;
       const r = m.at ? nameSpot(rectOf(m), m.text, [w, h]) : place(w, h, m.part);
@@ -746,7 +746,7 @@
         wrapped(b, rows, x + 20, yy + 6, 19, BODY, TEXT, (age - 0.2) / (0.4 + rows.join(' ').length * 0.012)); yy += rows.length * 19 + gap;
         items.forEach((r, i) => { const a = age - 0.4 - i * 0.25; if (a <= 0) return; pen(b, l, this, ticks[i].map(([px, py]) => [px + x + 24, py + yy + 1]), clamp(a / 0.2, 0, 1), this.color, { key: 'k' + i, w: 2.6 }); wrapped(b, r, x + 40, yy + 6, 19, BODY, TEXT, a / 0.5); yy += r.length * 19 + 6; });
         if (srcs.length) hits = sourcesRow(b, srcs, x + 20, y + h - 26 - 18, w - 40, age - 0.6);
-      }, { title: m.title || 'answer' });
+      }, { title: m.title || 'réponse' });
       c.more = () => hits.map((q) => ({ ...q, part: m.part }));
     },
     async note(m) {
@@ -761,7 +761,7 @@
     // card is sized for everything open, so nothing moves out from under the pointer.
     async mindmap(m) {
       const ROOTF = `800 16px ${DOTO}`, RW = 150, BW = 160, LW = 180, GAP = 36, PX = 16;
-      const rootRows = wrapRows(m.title || 'topic', RW - 20, ROOTF), rootH = rootRows.length * 20 + 18;
+      const rootRows = wrapRows(m.title || 'sujet', RW - 20, ROOTF), rootH = rootRows.length * 20 + 18;
       const B = (m.branches ?? []).slice(0, 8).map((q) => {
         const rows = wrapRows(q.text, BW - 40, BODY), leaves = (q.items ?? []).slice(0, 6).map((it) => { const r = wrapRows(it, LW - 20, SMALL); return { rows: r, h: r.length * 14 + 12 }; });
         return { rows, h: rows.length * 17 + 14, leaves, tone: q.tone, op: 0, y: null, ly: leaves.map(() => null) };
@@ -830,7 +830,7 @@
           b.globalAlpha /= a;
         });
         if (moving || grow < 1) touch(0.15);
-      }, { title: 'mind map', live: () => moving });
+      }, { title: 'carte mentale', live: () => moving });
       c.more = () => hits.map((q) => ({ ...q, part: m.part }));
       c.pick = (id) => {
         if (id === 'root') { const all = open.size < B.filter((q) => q.leaves.length).length; open.clear(); if (all) B.forEach((q, i) => q.leaves.length && open.add(i)); }
@@ -845,7 +845,7 @@
       const ticked = new Map(), ink = new Map();
       // The whole title and every point in full: 280 wide, wider while a point runs past three lines or it's too tall.
       const lay = (w) => {
-        const title = wrapRows(m.title || 'list', w - 36, TITLE), items = S.items.map((it) => wrapRows(it, w - 58, BODY)), tops = [];
+        const title = wrapRows(m.title || 'liste', w - 36, TITLE), items = S.items.map((it) => wrapRows(it, w - 58, BODY)), tops = [];
         let yy = 50 + (title.length - 1) * 24; for (const r of items) { tops.push(yy); yy += r.length * 19 + 11; }
         return { w, title, items, tops, addY: yy + 2, h: 26 + yy + 2 + 26 + 14 };
       };
@@ -881,7 +881,7 @@
         if (a <= 0) return;
         chip(b, br[0], br[1], br[2], br[3], '+ Add', a, { hover: this.hoverId === 'add', down: now() - S.down < 0.15 });
         hits.push({ rect: br, kind: 'pick', id: 'add' });
-      }, { title: 'list' });
+      }, { title: 'liste' });
       c.more = () => hits.map((q) => ({ ...q, part: m.part }));
       c.keep = true;
       c.pick = (id) => {
@@ -915,7 +915,7 @@
       let L = lay(320);
       if (L.h > maxCardH() || L.rows.length > 14) L = lay(420);
       const { w, title, rows, h } = L, top = 56 + (title.length - 1) * 22;
-      await card(m, w, h, function (b, l, t, x, y, age) { title.forEach((r, i) => typed(b, r, x + 18, y + 30 + i * 22, TF, TEXT, (age - i * 0.2) / 0.5)); wrapped(b, rows, x + 18, y + top, 18, CF, DIM, (age - 0.3) / 1.2); }, { title: m.label || 'clipping' });
+      await card(m, w, h, function (b, l, t, x, y, age) { title.forEach((r, i) => typed(b, r, x + 18, y + 30 + i * 22, TF, TEXT, (age - i * 0.2) / 0.5)); wrapped(b, rows, x + 18, y + top, 18, CF, DIM, (age - 0.3) / 1.2); }, { title: m.label || 'extrait' });
     },
     async sources(m) {
       const srcs = loadIcons(m.sources), w = 360, h = 26 + 40; let hits = [];
@@ -1024,7 +1024,7 @@
         plots.forEach((p, i) => pen(b, l, this, O.plots[i], p.p, tone(p.tone), { key: 'p' + i }));
         dots.forEach((d, i) => { pen(b, l, this, O.dots[i], d.p, HOT, { key: 'd' + i, w: 2.6 }); if (d.p >= 1 && d.label) { const lab = ellipsize(d.label, w - 40, SMALL), lx = Math.min(x + sx(d.x) + 9, x + w - 12 - textW(lab, SMALL)); typed(b, lab, lx, y + sy(d.y) - 8, SMALL, TEXT, 1); } });
         keys.forEach(([tn, words], i) => { const [kx, kr] = kAt[i], ky = y + gy0 + gh + 38 + kr * 18; b.fillStyle = tone(tn); b.beginPath(); b.arc(x + kx + 4, ky, 4, 0, Math.PI * 2); b.fill(); typed(b, words, x + kx + 14, ky + 4, SMALL, DIM, 1); });
-      }, { title: m.title || 'graph' });
+      }, { title: m.title || 'graphe' });
       const [x, y] = [markBox(c)[0] + 4, markBox(c)[1] + 4 + 26];
       await trace(axes.map(([px, py]) => [px + x, py + y]), 0.7, (e) => (ax = e));
       for (const p of plots) await trace(p.pts.map(([px, py]) => [px + x, py + y]), 1.2, (e) => (p.p = e));
@@ -1062,7 +1062,7 @@
           typed(b, e.when, inCard(e.when, when), y + ty + (up ? -18 : 34), when, TEXT, a / 0.3, { anchor: 'middle' });
           rows.forEach((r, k) => typed(b, r, inCol(r), y + ty + (up ? -36 - (n - 1 - k) * 13 : 50 + k * 13), SMALL, DIM, (a - 0.1 - k * 0.1) / 0.4, { anchor: 'middle' }));
         });
-      }, { title: m.title || 'timeline' });
+      }, { title: m.title || 'chronologie' });
       const [x, y] = [markBox(c)[0] + 4, markBox(c)[1] + 4 + 26];
       await trace(line.map(([px, py]) => [px + x, py + y]), 0.8, (e) => (lp = e));
       for (let i = 0; i < ev.length; i++) { await tap(x + xs[i], y + ty); sfx('blip'); shown[i] = now(); touch(); await sleep(150); }
@@ -1076,7 +1076,7 @@
         for (let i = 0; i < f.lv.length; i++) { const v = f.lv[i]; if (!v) continue; const gx = i % f.gw, gy = (i / f.gw) | 0; if ((B4[(gy % 4) * 4 + (gx % 4)] + 0.5) / 16 > u * 1.05) continue; b.fillStyle = LED[v]; b.fillRect(x + 12 + gx * 3, y + 6 + gy * 3, 3, 3); }
         // Labels follow their parts as it turns; one that would land on another this frame waits its turn.
         if (u >= 1) { const took = []; for (const lab of f.labels) { const lx = x + 12 + lab.x, ly = y + 6 + lab.y, r = [lx - 2, ly - 14, textW(lab.text, `600 10px ${MONO}`) + 10, 16]; if (took.some((q) => overlap(q, r) > 0)) continue; took.push(r); b.fillStyle = ACC; b.fillRect(lx - 1.5, ly - 1.5, 3, 3); typed(b, lab.text, lx + 6, ly - 4, `600 10px ${MONO}`, TEXT, 1, { rim: 3 }); } }
-      }, { title: m.title || m.label || 'model', live: () => !!view3d && !reduced() });
+      }, { title: m.title || m.label || 'modèle', live: () => !!view3d && !reduced() });
       sfx('scan');
     },
     table: (m) => drawTable(m),
@@ -1224,7 +1224,7 @@
         typed(b, lab, px, py + 4, `700 13px ${MONO}`, tone(ATOM_TONE[a.el] || 'white'), (t - born[i]) / 0.25, { anchor: 'middle', rim: 4, land: false });
       });
       capRows.forEach((r, i) => typed(b, r, x + w / 2, y + 256 + i * 20, CAPF, TEXT, (age - 0.5 - i * 0.15) / 0.5, { anchor: 'middle' }));
-    }, { title: 'molecule' });
+    }, { title: 'molécule' });
     const [x, y] = [markBox(c)[0] + 4, markBox(c)[1] + 4 + 26];
     // Bonds are short and close together: the pen hops straight to each one instead of gliding there.
     const fast = strokes.length > 18;
@@ -1284,7 +1284,7 @@
         yy += rowH[ri];
         if (ri < rows.length - 1) { b.fillStyle = DEEP; b.fillRect(x + EDGE_X, yy - 1, w - 2 * EDGE_X, 1); }
       });
-    }, { title: m.title || 'table' });
+    }, { title: m.title || 'tableau' });
     sfx('page'); touch(0.6 + rows.length * 0.1);
   }
   // Whole numbers with thousands separators, a couple of decimals for small ones, M and B for the very big.
@@ -1310,7 +1310,7 @@
         b.fillStyle = 'rgba(255,255,255,0.45)'; b.fillRect(x + x0, mid - BH / 2, bw, 1.5); b.fillStyle = 'rgba(3,39,34,0.3)'; b.fillRect(x + x0, mid + BH / 2 - 1.5, bw, 1.5);
         if (u >= 1) typed(b, vals[i], x + x0 + full + 8, mid + 4, TD1, TEXT, (a - 0.5) / 0.25);
       });
-    }, { title: m.title || 'bars' });
+    }, { title: m.title || 'barres' });
     const [x, y] = [markBox(c)[0] + 4, markBox(c)[1] + 4 + 26];
     await trace(axis.map(([px, py]) => [px + x, py + y]), 0.4, (e) => (ax = e));
     sfx('blip'); touch(1 + bars.length * 0.08);
@@ -1434,7 +1434,7 @@
         if (q.flow) { const gap = q.len / Math.max(1, Math.round(q.len / 46)), d0 = reduced() ? gap / 2 : (t * 60) % gap; l.fillStyle = HOT; for (let d = d0; d < q.len; d += gap) { const [px, py] = at(q.pts, d / q.len); l.fillRect(Math.round(x + ox + px) - 2, Math.round(y + py) - 2, 4, 4); } }
       });
       for (const nd of L.nodes) { const s0 = shown.get(nd.id); if (s0 != null) flowNode(b, nd, x + ox, y, t - s0); }
-    }, { title: m.title || 'flow', live: () => moving && !reduced() && born.some((v) => v != null) });
+    }, { title: m.title || 'flux', live: () => moving && !reduced() && born.some((v) => v != null) });
     const [x, y] = [markBox(c)[0] + 4 + ox, markBox(c)[1] + 4 + 26];
     const show = (id) => { if (!shown.has(id)) { shown.set(id, now()); touch(0.5); } };
     for (const nd of L.nodes) if (nd.layer === 0) show(nd.id);
@@ -1578,7 +1578,7 @@
         }
         if (born[i] != null) st.note.forEach((r, k) => typed(b, r, x0, y + st.noteY + k * NLH, SMALL, DIM, (t - born[i] - k * 0.1) / 0.35));
       });
-    }, { title: m.title || 'math' });
+    }, { title: m.title || 'maths' });
     const [x, y] = [markBox(c)[0] + 4, markBox(c)[1] + 4 + 26];
     // One step at a time, a breath between them, so each can be followed.
     for (const [i, st] of steps.entries()) {
@@ -1756,7 +1756,7 @@
       }
       b.restore(); l.restore();
       b.strokeStyle = DEEP; b.lineWidth = 1; b.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
-    }, { title: m.title || 'map' });
+    }, { title: m.title || 'carte' });
     if (!land) return;
     const [x, y] = [markBox(c)[0] + 4 + X0, markBox(c)[1] + 4 + 26 + Y0], inMap = (p) => p[0] >= 0 && p[0] <= mw && p[1] >= 0 && p[1] <= mh;
     sfx('scan'); await sleep(350);
@@ -1867,7 +1867,7 @@
   async function drawMedal(m) {
     const w = 230, ring = loop(0, 0, 120, 120, { pad: 0, r: 60, over: 0.12 }), star = (() => { const pts = []; for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 16 : 36; pts.push([Math.cos(a) * r, Math.sin(a) * r]); } return handPath(pts, 0.6); })();
     let rp = 0, sp = 0;
-    const goal = wrapRows((m.title || 'your goal').toUpperCase(), w - 30, `600 10px ${MONO}`), rows = wrapRows(m.text, w - 40, `600 12px ${MONO}`);
+    const goal = wrapRows((m.title || 'ton objectif').toUpperCase(), w - 30, `600 10px ${MONO}`), rows = wrapRows(m.text, w - 40, `600 12px ${MONO}`);
     const goff = (goal.length - 1) * 14, h = 250 + goff + Math.max(0, rows.length - 3) * 17;
     const c = await card(m, w, h, function (b, l, t, x, y, age) {
       const cx = x + w / 2, cy = y + 86;

@@ -48,10 +48,10 @@ assert.ok(/canvas\s*\{[^}]*position:\s*fixed/.test(fs.readFileSync(new URL('../.
 assert.ok(/\.ah-mini, \.ahs-mini \{[^}]*position: static/.test(homeSrc), 'minis stay in flow');
 // The made panel's open button: where it worked when it said so, else its files, else none.
 const label = window.Jarvis.agentOpenLabel;
-assert.equal(label({ outcome: 'x', files: [{ name: 'a.md' }], place: null }), 'Open folder');
-assert.equal(label({ outcome: 'x', files: [], place: { kind: 'folder', name: 'Downloads' } }), 'Open folder');
-assert.equal(label({ outcome: 'x', files: [], place: { kind: 'file', name: 'a.pdf' } }), 'Open file');
-assert.equal(label({ outcome: 'x', files: [{ name: 'a.md' }], place: { kind: 'url', name: 'example.com' } }), 'Open page', 'the place wins');
+assert.equal(label({ outcome: 'x', files: [{ name: 'a.md' }], place: null }), 'Ouvrir le dossier');
+assert.equal(label({ outcome: 'x', files: [], place: { kind: 'folder', name: 'Downloads' } }), 'Ouvrir le dossier');
+assert.equal(label({ outcome: 'x', files: [], place: { kind: 'file', name: 'a.pdf' } }), 'Ouvrir le fichier');
+assert.equal(label({ outcome: 'x', files: [{ name: 'a.md' }], place: { kind: 'url', name: 'example.com' } }), 'Ouvrir la page', 'the place wins');
 assert.equal(label({ outcome: 'Found it.', files: [], place: null }), null, 'an answer with nowhere to go: no button');
 assert.equal(label(null), null);
 assert.ok(/\.ahs-out, \.ahs-need \{[^}]*white-space: nowrap; overflow: hidden; text-overflow: ellipsis/.test(homeSrc), 'the outcome stays on one line');

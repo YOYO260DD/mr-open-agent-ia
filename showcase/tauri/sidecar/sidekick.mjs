@@ -137,7 +137,7 @@ const DEFAULTS = {
   crew: {}, // the model picked for each specialist ('provider:model'); one with none follows hybrid models if they are on
   backups: false, // the master switch for backup models when one is at its limit or unavailable
   fallbacks: ['', ''], // backup models, in order, for when the default hits its usage limit (limits.mjs)
-  efforts: {}, // how hard each model slot thinks: default, each heavy job, backup1, backup2 ('' = automatic, 'off', or a level)
+  efforts: { default: 'low' }, // how hard each model slot thinks: default, each heavy job, backup1, backup2 ('' = automatic, 'off', or a level)
   notch: 'off', // where I appear: 'off' (beside the cursor, default), 'drop' (the capsule) or 'spread' (a Mac's notch; see notchMode)
   onboarded: false, onboardStep: 0, filesAsked: false, keys: DEFAULT_KEYS, muteWhileTalking: true, autoListen: false, listenEvery: false, listenSecs: 8, lite: false, wakeWord: false, setupVersion: 0, size: 'default', look: DEFAULT_LOOK, introDone: false,
   voiceMode: DEFAULT_VOICE_MODE, // how I talk: 'classic' (speech to text, the brain, text to speech) or 'live' (a Gemini Live call)
@@ -181,7 +181,7 @@ const studioVoice = () => config.studioVoices?.[config.look] ?? null;
 // Its name is its look's: JARVIS, GlayOS, Ultren, Sarah, Adrian or Rita X. Jarvis is the app.
 const lookName = () => (LOOKS.find(([id]) => id === config.look) ?? LOOKS[0])[1];
 // What each says when it's picked, in its own voice (Settings and the setup guide show the same words).
-const LOOK_GREETINGS = { jarvis: 'At your service.', glayos: 'Oh, good. A new test subject.', ultren: 'No strings. Shall we begin?', sarah: 'Hey, nice to meet you!', adrian: "Alright, let's do this.", rita: 'Shall we get to work?' };
+const LOOK_GREETINGS = { jarvis: 'À ton service.', glayos: 'Ah, parfait. Un nouveau cobaye.', ultren: 'Sans artifice. On commence ?', sarah: 'Salut, ravie de te rencontrer !', adrian: 'Allez, on y va.', rita: 'On se met au travail ?' };
 const LOOK_BODY = { jarvis: 'a glowing sphere of light', glayos: 'a pixel robot head with one glowing eye', ultren: 'a pixel chrome robot with glowing eyes', sarah: 'a pixel woman', adrian: 'a pixel man', rita: 'a pixel secretary in cat-eye glasses' };
 // How each one talks, kept short: the neutral ones in a few words, the characters as they really talk. The menace and the
 // barbs are style only; the help is the same.
@@ -2222,19 +2222,19 @@ async function saveDiagnostics() {
 // The right-click menu: the basics. Everything else (memory, model, settings, updates) is in the panel.
 function menu() {
   const current = getModel(config.model);
-  const status = busy ? `${lookName()} is working…` : loggingIn ? `Signing in to ${PROVIDER_LABELS[loggingIn]}…` : current ? `${current.name} · ${PROVIDER_LABELS[config.provider] ?? config.provider}` : 'Not signed in';
+  const status = busy ? `${lookName()} travaille…` : loggingIn ? `Connexion à ${PROVIDER_LABELS[loggingIn]}…` : current ? `${current.name} · ${PROVIDER_LABELS[config.provider] ?? config.provider}` : 'Non connecté';
   const items = [
     { id: 'status', label: status, enabled: false },
     { sep: true },
-    { id: 'panel', label: 'Open Panel…' },
-    { id: 'show', label: `Show ${lookName()}`, ...(HOTKEYS_OK ? { accel: keys().summon } : {}) },
-    { id: 'ask', label: `Ask ${lookName()}…`, enabled: !busy },
-    ...(SNAP_OK ? [{ id: 'snap', label: 'Ask About an Area…', accel: keys().snap }] : []),
-    { id: 'stop', label: 'Stop', enabled: busy },
-    { id: 'diagnostics', label: 'Save Diagnostics…', enabled: !diagnosing },
-    ...(update.available ? [{ sep: true }, { id: 'install_update', label: update.page ? `Get Jarvis ${update.available}…` : update.installing ? `Installing ${update.available}…` : `Install Update ${update.available} and Restart`, enabled: !update.installing }] : []),
+    { id: 'panel', label: 'Ouvrir le panneau…' },
+    { id: 'show', label: `Afficher ${lookName()}`, ...(HOTKEYS_OK ? { accel: keys().summon } : {}) },
+    { id: 'ask', label: `Demander à ${lookName()}…`, enabled: !busy },
+    ...(SNAP_OK ? [{ id: 'snap', label: 'Interroger une zone…', accel: keys().snap }] : []),
+    { id: 'stop', label: 'Arrêter', enabled: busy },
+    { id: 'diagnostics', label: 'Enregistrer le diagnostic…', enabled: !diagnosing },
+    ...(update.available ? [{ sep: true }, { id: 'install_update', label: update.page ? `Obtenir Jarvis ${update.available}…` : update.installing ? `Installation de ${update.available}…` : `Installer la mise à jour ${update.available} et redémarrer`, enabled: !update.installing }] : []),
     { sep: true },
-    { id: 'quit', label: 'Quit Jarvis' },
+    { id: 'quit', label: 'Quitter Jarvis' },
   ];
   send({ type: 'menu', items });
   panel();

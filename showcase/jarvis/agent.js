@@ -993,7 +993,7 @@
         ensureShown();
         const h = open('speech', '', { stream: true });
         const bb = b;
-        bb.input = { placeholder: opts.placeholder ?? 'Listening…', focused: true, caretAt: now, listen: true, level: 0, target: 0, levels: [], processing: false };
+        bb.input = { placeholder: opts.placeholder ?? 'À l’écoute…', focused: true, caretAt: now, listen: true, level: 0, target: 0, levels: [], processing: false };
         bb.wait = 0;
         k.S('listen');
         return {

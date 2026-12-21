@@ -15,8 +15,8 @@
   // The made panel's open button: where it worked (a folder, a file, a page), else its files; null for neither.
   R.agentOpenLabel = (result) => {
     const kind = result?.place?.kind;
-    if (kind) return { folder: 'Open folder', file: 'Open file', url: 'Open page' }[kind] ?? null;
-    return result?.files?.length ? 'Open folder' : null;
+    if (kind) return { folder: 'Ouvrir le dossier', file: 'Ouvrir le fichier', url: 'Ouvrir la page' }[kind] ?? null;
+    return result?.files?.length ? 'Ouvrir le dossier' : null;
   };
   if (typeof document === 'undefined') return;
 
@@ -190,16 +190,16 @@
   const refit = () => { for (const s of shelves) fitNames(s.el); };
   document.fonts?.load('400 11px "Martian Mono"').then(refit, () => {});
   document.fonts?.addEventListener?.('loadingdone', refit);
-  const statusOf = (a) => (a.state === 'waiting' ? 'Waiting for your yes' : a.state === 'failed' ? `Couldn't finish: ${a.reason ?? 'something went wrong'}` : a.step || 'Starting');
+  const statusOf = (a) => (a.state === 'waiting' ? 'En attente de ton accord' : a.state === 'failed' ? `Échec : ${a.reason ?? 'une erreur est survenue'}` : a.step || 'Démarrage');
   function makeRow(a) {
     const el = mk('li', 'ah-row shut'), inner = mk('div', 'ah-row-in'), line = mk('div', 'ah-line');
     const mini = mk('canvas', 'ah-mini'); mini.setAttribute('aria-hidden', 'true');
     const text = mk('div', 'ah-text'), title = mk('span', 'ah-title'), status = mk('span', 'ah-status');
     const x = mk('button', 'ah-x'); x.type = 'button';
-    x.innerHTML = `<span class="no" aria-hidden="true">${X_SVG}</span><span class="yes" aria-hidden="true">Confirm</span>`;
+    x.innerHTML = `<span class="no" aria-hidden="true">${X_SVG}</span><span class="yes" aria-hidden="true">Confirmer</span>`;
     x.setAttribute('aria-pressed', 'false');
     const ask = mk('div', 'ah-ask'), q = mk('p', 'ah-q'), btns = mk('div', 'ah-btns');
-    const yes = mk('button', 'ah-chip yes', 'Allow'), no = mk('button', 'ah-chip', "Don't allow");
+    const yes = mk('button', 'ah-chip yes', 'Autoriser'), no = mk('button', 'ah-chip', 'Refuser');
     yes.type = no.type = 'button';
     const askIn = mk('div', 'ah-ask-in'), askPad = mk('div', 'ah-ask-pad');
     btns.append(yes, no); askPad.append(q, btns); askIn.append(askPad); ask.append(askIn);
@@ -210,14 +210,14 @@
       if (row.agent.state === 'failed') { send({ type: 'agent_dismiss', id: row.id }); removeRow(row, 'stop'); return; }
       if (armed !== row) { arm(row); return; }
       disarm();
-      x.disabled = true; row.status.textContent = 'Stopping…';
+      x.disabled = true; row.status.textContent = 'Arrêt…';
       send({ type: 'agent_stop', id: row.id });
     });
     const answer = (allow) => {
       yes.disabled = no.disabled = true;
       send({ type: 'agent_answer', id: row.id, allow });
       // Shown at once; the next update confirms it.
-      row.agent = { ...row.agent, state: 'working', ask: null, step: allow ? 'Carrying on' : 'Carrying on without that' };
+      row.agent = { ...row.agent, state: 'working', ask: null, step: allow ? 'Je continue' : 'Je continue sans ça' };
       paint(row);
     };
     yes.addEventListener('click', () => answer(true));
@@ -236,7 +236,7 @@
     row.status.title = row.status.textContent;
     const failed = a.state === 'failed';
     if (failed && armed === row) disarm();
-    row.x.setAttribute('aria-label', armed === row ? `Confirm: stop ${a.title}` : `${failed ? 'Dismiss' : 'Stop'} ${a.title}`);
+    row.x.setAttribute('aria-label', armed === row ? `Confirmer : arrêter ${a.title}` : `${failed ? 'Fermer' : 'Arrêter'} ${a.title}`);
     if (failed) row.x.disabled = false;
     const waiting = a.state === 'waiting' && !!a.ask;
     if (waiting) { row.q.textContent = a.ask.question; row.yes.disabled = row.no.disabled = false; }
@@ -251,7 +251,7 @@
     disarm();
     armed = row;
     row.x.setAttribute('aria-pressed', 'true');
-    row.x.setAttribute('aria-label', `Confirm: stop ${row.agent.title}`);
+    row.x.setAttribute('aria-label', `Confirmer : arrêter ${row.agent.title}`);
     row.armTimer = setTimeout(() => { if (armed === row) disarm(); }, 4000);
   }
   function disarm() {
@@ -259,14 +259,14 @@
     if (!row) return;
     armed = null; clearTimeout(row.armTimer);
     row.x.setAttribute('aria-pressed', 'false');
-    row.x.setAttribute('aria-label', `${row.agent.state === 'failed' ? 'Dismiss' : 'Stop'} ${row.agent.title}`);
+    row.x.setAttribute('aria-label', `${row.agent.state === 'failed' ? 'Fermer' : 'Arrêter'} ${row.agent.title}`);
   }
   document.addEventListener('pointerdown', (e) => { if (armed && !e.target.closest?.('.ah-x[aria-pressed="true"]')) disarm(); }, true);
   function countLine() {
     const all = [...rows.values()].filter((r) => !r.leaving).map((r) => r.agent.state);
     const w = all.filter((s) => s === 'working').length, q = all.filter((s) => s === 'waiting').length, f = all.filter((s) => s === 'failed').length;
     const left = [...rows.values()].filter((r) => r.leaving), d = left.filter((r) => r.pose === 'done').length, x = left.length - d;
-    count.textContent = [w && `${w} working`, q && `${q} waiting`, f && `${f} failed`].filter(Boolean).join(' · ')
+    count.textContent = [w && `${w} en cours`, q && `${q} en attente`, f && `${f} en échec`].filter(Boolean).join(' · ')
       || [d && `${d} done`, x && `${x} stopped`].filter(Boolean).join(' · ');
   }
   function removeRow(row, pose) {
@@ -320,22 +320,22 @@
   function addShelf(a) {
     for (const s of shelves.filter((s) => s.id === a.id)) closeShelf(s, false);
     const el = mk('section', 'ahs'), inner = mk('div', 'ahs-in');
-    el.setAttribute('role', 'region'); el.setAttribute('aria-label', `What the agent did: ${a.title}`);
+    el.setAttribute('role', 'region'); el.setAttribute('aria-label', `Ce que l'agent a fait : ${a.title}`);
     const headEl = mk('div', 'ahs-head'), mini = mk('canvas', 'ahs-mini'), title = mk('span', 'ahs-title', a.title), x = mk('button', 'ahs-x');
     // Its title, then what it did in one line (the whole of it on hover), never a growing block.
     mini.setAttribute('aria-hidden', 'true'); title.title = a.title;
-    x.type = 'button'; x.innerHTML = X_SVG; x.setAttribute('aria-label', `Close ${a.title}`);
+    x.type = 'button'; x.innerHTML = X_SVG; x.setAttribute('aria-label', `Fermer ${a.title}`);
     headEl.append(mini, title, x);
     inner.append(headEl);
     if (a.result?.outcome) { const o = mk('p', 'ahs-out', a.result.outcome); o.title = a.result.outcome; inner.append(o); }
-    if (a.result?.needs_you) { const n = mk('p', 'ahs-need', `Needs you: ${a.result.needs_you}`); n.title = n.textContent; inner.append(n); }
+    if (a.result?.needs_you) { const n = mk('p', 'ahs-need', `Besoin de toi : ${a.result.needs_you}`); n.title = n.textContent; inner.append(n); }
     const files = a.result?.files ?? [], shown = files.length > 6 ? files.slice(0, 5) : files;
     const tiles = [];
     if (files.length) {
       const grid = mk('div', 'ahs-grid');
       for (const f of shown) {
         const b = mk('button', 'ahs-tile'); b.type = 'button';
-        b.setAttribute('aria-label', `Open ${f.name}`); if (f.what) b.title = f.what;
+        b.setAttribute('aria-label', `Ouvrir ${f.name}`); if (f.what) b.title = f.what;
         b.innerHTML = R.minis?.icon(R.minis.fileKind(f.name, f.dir)) ?? '';
         const n = mk('span', 'ahs-name', f.name); n.dataset.name = f.name;
         b.append(n);
@@ -345,8 +345,8 @@
       if (files.length > shown.length) {
         const b = mk('button', 'ahs-tile'); b.type = 'button';
         const more = files.length - shown.length;
-        b.setAttribute('aria-label', `Open the folder with ${more} more`);
-        b.append(mk('span', 'ahs-more', `+${more}`), mk('span', 'ahs-name', 'more'));
+        b.setAttribute('aria-label', `Ouvrir le dossier avec ${more} de plus`);
+        b.append(mk('span', 'ahs-more', `+${more}`), mk('span', 'ahs-name', 'de plus'));
         b.addEventListener('click', () => send({ type: 'agent_folder', id: a.id, files: true }));
         grid.append(b); tiles.push(b);
       }
@@ -473,18 +473,18 @@
         paint(row);
         showHome();
         if (fresh) {
-          if (e.type === 'launch') { launch(row, hatch ? [hatch.x, hatch.y] : from); say(`${a.title} started.`); }
+          if (e.type === 'launch') { launch(row, hatch ? [hatch.x, hatch.y] : from); say(`${a.title} a démarré.`); }
           else openRow(row);
         }
-        if (e.type === 'ask') { S('remind'); say(`${a.title} is waiting for your yes: ${a.ask?.question ?? ''}`); }
+        if (e.type === 'ask') { S('remind'); say(`${a.title} attend ton accord : ${a.ask?.question ?? ''}`); }
         if (a.state === 'failed' && fresh) row.pose = 'fail';
         wake();
         return;
       }
       if (e.type === 'done') {
         S('done');
-        say(`${a.title} is done. ${a.result?.outcome ?? ''}`);
-        if (row) { if (armed === row) disarm(); row.agent = a; row.x.style.visibility = 'hidden'; row.ask.classList.remove('open'); row.status.textContent = 'Done'; removeRow(row, 'done');
+        say(`${a.title} est terminé. ${a.result?.outcome ?? ''}`);
+        if (row) { if (armed === row) disarm(); row.agent = a; row.x.style.visibility = 'hidden'; row.ask.classList.remove('open'); row.status.textContent = 'Terminé'; removeRow(row, 'done');
           // The last one out: its shelf takes the home's place as the home goes, so older shelves move just once.
           if (anyLive()) setTimeout(() => addShelf(a), reduce() ? 300 : 1100);
           else { nextShelves.push(a); setTimeout(() => glide(flushShelves), reduce() ? 700 : 1800); } }
@@ -493,7 +493,7 @@
       }
       if (e.type === 'fail') {
         S('error');
-        say(`${a.title} couldn't finish: ${a.reason ?? ''}`);
+        say(`${a.title} n'a pas pu finir : ${a.reason ?? ''}`);
         if (!row) { row = makeRow(a); openRow(row); }
         row.agent = a; row.pose = 'fail'; row.poseAt = now();
         paint(row); showHome(); wake();
@@ -501,8 +501,8 @@
       }
       if (e.type === 'gone') {
         S('poof');
-        say(`${a.title} stopped.`);
-        if (row) { if (armed === row) disarm(); row.status.textContent = 'Stopped'; row.ask.classList.remove('open'); removeRow(row, 'stop'); }
+        say(`${a.title} arrêté.`);
+        if (row) { if (armed === row) disarm(); row.status.textContent = 'Arrêté'; row.ask.classList.remove('open'); removeRow(row, 'stop'); }
       }
     },
   };

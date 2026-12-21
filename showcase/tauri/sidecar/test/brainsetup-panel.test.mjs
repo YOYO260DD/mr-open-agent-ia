@@ -44,7 +44,7 @@ assert.ok($('[data-k="sbmode:create"]'), 'the Second brain page is open');
 $('[data-k="sbmode:create"]').dispatchEvent(new page.Event('click'));
 await tick(20);
 assert.equal($('#sb-name').value, 'Sam OS', 'Create a New One: the name is the default one, "Sam OS"');
-const parentRow = [...w.document.querySelectorAll('.setting')].find((n) => n.textContent.startsWith('Parent folder'));
+const parentRow = [...w.document.querySelectorAll('.setting')].find((n) => n.textContent.startsWith('Dossier parent'));
 assert.ok(parentRow, 'the parent folder row shows');
 assert.match(parentRow.textContent, /\/Users\/sam\/Desktop/, 'Create a New One: the parent folder is ~/Desktop');
 const check = sent.filter((m) => m.type === 'secondbrain' && m.op === 'check' && m.mode === 'create').at(-1);

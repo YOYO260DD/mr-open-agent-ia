@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Welcome to Jarvis</title>
+<title>Bienvenue dans Jarvis</title>
 <link rel="stylesheet" href="onboarding.css">
 </head>
 <body>
@@ -15,128 +15,128 @@
   <main class="panel">
     <header class="top">
       <p class="sr-only" id="step-name" aria-live="polite"></p>
-      <ol class="progress" id="progress" aria-label="Setup progress"></ol>
+      <ol class="progress" id="progress" aria-label="Progression de la configuration"></ol>
     </header>
 
-    <section class="step" id="step-welcome" data-name="Welcome" aria-labelledby="h-0">
-      <h1 id="h-0">Hi, I'm JARVIS.</h1>
-      <p class="lead">I live on your screen, help with your work and keep you on track. Setup takes about a minute.</p>
+    <section class="step" id="step-welcome" data-name="Bienvenue" aria-labelledby="h-0">
+      <h1 id="h-0">Salut, je suis JARVIS.</h1>
+      <p class="lead">Je vis sur ton écran, je t’aide dans ton travail et je te garde sur la bonne voie. La configuration prend environ une minute.</p>
       <div class="px keyrow">
         <div class="kline stack">
-          <div><h2 id="look-h">My look</h2><p>Each has its own voice. Change it in Settings.</p></div>
+          <div><h2 id="look-h">Mon apparence</h2><p>Chacun a sa propre voix. Change-la dans les Réglages.</p></div>
           <div class="chords" id="looks" role="radiogroup" aria-labelledby="look-h"></div>
         </div>
         <div class="kline">
-          <div><h2 id="size-h">My size</h2><p>Cursor is a little pointer.</p></div>
+          <div><h2 id="size-h">Ma taille</h2><p>Curseur : un petit pointeur.</p></div>
           <div class="chords" id="sizes" role="radiogroup" aria-labelledby="size-h"></div>
         </div>
       </div>
     </section>
 
     <section class="step" id="step-perms" data-name="Permissions" aria-labelledby="h-1" hidden>
-      <h1 id="h-1">Let me help</h1>
-      <p class="lead" id="perm-lead">Only used when you ask me something.</p>
+      <h1 id="h-1">Laisse-moi t’aider</h1>
+      <p class="lead" id="perm-lead">Utilisé seulement quand tu me demandes quelque chose.</p>
       <ul class="rows" id="perm-rows" aria-live="polite"></ul>
-      <p class="note">When you ask about your screen, screenshots and window text go to the AI you connect. Nothing goes to the developer.</p>
+      <p class="note">Quand tu me poses une question sur ton écran, les captures et le texte des fenêtres sont envoyés à l’IA que tu connectes. Rien n’est envoyé au développeur.</p>
     </section>
 
-    <section class="step" id="step-brain" data-name="Not a chatbot" aria-labelledby="h-brain" hidden>
-      <h1 id="h-brain">I'm not a chatbot</h1>
-      <p class="lead">I see your screen, work in your apps and draw to explain. That takes a sharp AI model.</p>
+    <section class="step" id="step-brain" data-name="Pas un chatbot" aria-labelledby="h-brain" hidden>
+      <h1 id="h-brain">Je ne suis pas un chatbot</h1>
+      <p class="lead">Je vois ton écran, je travaille dans tes applis et je dessine pour expliquer. Il me faut un modèle d’IA performant.</p>
       <ul class="rows">
-        <li class="px row"><div><h2>I see your screen</h2><p>A weak model misreads it and points at the wrong spot.</p></div></li>
-        <li class="px row"><div><h2>I work in your apps</h2><p>Many steps in a row. Small models lose track.</p></div></li>
-        <li class="px row"><div><h2>I draw to explain</h2><p>Small models send broken drawings, so nothing shows.</p></div></li>
+        <li class="px row"><div><h2>Je vois ton écran</h2><p>Un modèle faible le lit mal et pointe au mauvais endroit.</p></div></li>
+        <li class="px row"><div><h2>Je travaille dans tes applis</h2><p>Beaucoup d’étapes à la suite. Les petits modèles perdent le fil.</p></div></li>
+        <li class="px row"><div><h2>Je dessine pour expliquer</h2><p>Les petits modèles envoient des dessins cassés, donc rien ne s’affiche.</p></div></li>
       </ul>
-      <p class="note">Even the cheapest models from the big providers work well. Small and local ones mostly just chat.</p>
+      <p class="note">Même les modèles les moins chers des grands fournisseurs marchent bien. Les petits modèles locaux ne font surtout que discuter.</p>
       <ul class="rows">
-        <li class="px row"><div><h2>Lite mode</h2><p>For small or local models. Fewer features.</p></div><button class="px switch" type="button" role="switch" id="lite-switch" aria-label="Lite mode"></button></li>
+        <li class="px row"><div><h2>Mode léger</h2><p>Pour les petits modèles ou les modèles locaux. Moins de fonctions.</p></div><button class="px switch" type="button" role="switch" id="lite-switch" aria-label="Mode léger"></button></li>
       </ul>
     </section>
 
-    <section class="step" id="step-ai" data-name="Connect AI" aria-labelledby="h-2" hidden>
-      <h1 id="h-2">Give me a brain</h1>
-      <div class="providers two" id="ai-version" role="radiogroup" aria-label="Which version of Jarvis"></div>
-      <p class="lead" id="ai-lead">Sign in with an AI account you have. Using GG Coder? You're already in.</p>
+    <section class="step" id="step-ai" data-name="Connexion de l’IA" aria-labelledby="h-2" hidden>
+      <h1 id="h-2">Donne-moi un cerveau</h1>
+      <div class="providers two" id="ai-version" role="radiogroup" aria-label="Quelle version de Jarvis"></div>
+      <p class="lead" id="ai-lead">Connecte-toi avec un compte IA que tu as. Tu utilises GG Coder ? Tu es déjà connecté.</p>
       <div class="providers" id="providers"></div>
       <div class="providers keys" id="key-providers" hidden></div>
       <form class="inline" id="code-form" hidden>
-        <label for="code-input" id="code-label">Paste the code from your browser</label>
+        <label for="code-input" id="code-label">Colle le code affiché dans ton navigateur</label>
         <div class="field-row">
           <span class="px field"><input id="code-input" autocomplete="off" spellcheck="false"></span>
-          <button class="px btn primary" type="submit">Submit</button>
+          <button class="px btn primary" type="submit">Valider</button>
         </div>
       </form>
       <form class="inline" id="key-form" hidden>
         <div class="label-row">
-          <label for="key-input" id="key-label">API key</label>
-          <button class="link" type="button" id="key-link" hidden>Get a key</button>
+          <label for="key-input" id="key-label">Clé API</label>
+          <button class="link" type="button" id="key-link" hidden>Obtenir une clé</button>
         </div>
         <div class="field-row">
-          <span class="px field"><input id="key-input" type="password" placeholder="Paste API key" autocomplete="off" spellcheck="false" maxlength="1000"></span>
-          <button class="px btn primary" type="submit" id="key-save">Save</button>
+          <span class="px field"><input id="key-input" type="password" placeholder="Colle la clé API" autocomplete="off" spellcheck="false" maxlength="1000"></span>
+          <button class="px btn primary" type="submit" id="key-save">Enregistrer</button>
         </div>
       </form>
-      <button class="link" type="button" id="key-toggle">Use an API key instead</button>
+      <button class="link" type="button" id="key-toggle">Utiliser une clé API à la place</button>
       <p class="error" id="login-error" role="alert" hidden></p>
-      <p class="note">Your messages, and screenshots when you ask about the screen, go to the AI provider you pick, under its privacy policy.</p>
+      <p class="note">Tes messages, et les captures d’écran quand tu me poses une question sur l’écran, sont envoyés au fournisseur d’IA que tu choisis, selon sa politique de confidentialité.</p>
     </section>
 
-    <section class="step" id="step-voice" data-name="Replies" aria-labelledby="h-voice" hidden>
-      <h1 id="h-voice">How should I reply?</h1>
-      <p class="lead" id="voice-lead">Text shows in my bubbles. Voice also says it out loud. Change it any time in the Jarvis panel.</p>
+    <section class="step" id="step-voice" data-name="Réponses" aria-labelledby="h-voice" hidden>
+      <h1 id="h-voice">Comment dois-je répondre ?</h1>
+      <p class="lead" id="voice-lead">Le texte s’affiche dans mes bulles. La voix le dit aussi à voix haute. Tu peux changer ça à tout moment dans le panneau Jarvis.</p>
       <div class="providers two" id="replies" role="radiogroup" aria-labelledby="h-voice"></div>
       <div class="tts-row" id="tts-row" hidden>
-        <span id="tts-h">Spoken by</span>
+        <span id="tts-h">Voix de</span>
         <div class="chords" id="tts" role="radiogroup" aria-labelledby="tts-h"></div>
       </div>
       <div class="tts-row" id="studio-row" hidden>
         <span id="studio-status" role="status"></span>
-        <button class="link" type="button" id="studio-check">Check again</button>
+        <button class="link" type="button" id="studio-check">Vérifier à nouveau</button>
       </div>
       <div class="tts-row" id="gvoice-row" hidden>
-        <label for="gvoice">Voice</label>
+        <label for="gvoice">Voix</label>
         <span class="px field"><select id="gvoice"></select></span>
       </div>
-      <button class="link" type="button" id="fish-change" aria-controls="fish-form" aria-expanded="false" hidden>Change key</button>
+      <button class="link" type="button" id="fish-change" aria-controls="fish-form" aria-expanded="false" hidden>Changer de clé</button>
       <form class="inline" id="fish-form" hidden>
         <div class="label-row">
-          <label for="fish-input" id="fish-label">Fish Audio API key</label>
-          <button class="link" type="button" id="fish-link">Get a free key (affiliate link)</button>
+          <label for="fish-input" id="fish-label">Clé API Fish Audio</label>
+          <button class="link" type="button" id="fish-link">Obtenir une clé gratuite (lien d’affiliation)</button>
         </div>
         <div class="field-row">
-          <span class="px field"><input id="fish-input" type="password" placeholder="Paste your key" autocomplete="off" spellcheck="false" maxlength="1000" aria-describedby="fish-note"></span>
-          <button class="px btn primary" type="submit" id="fish-save">Save</button>
+          <span class="px field"><input id="fish-input" type="password" placeholder="Colle ta clé" autocomplete="off" spellcheck="false" maxlength="1000" aria-describedby="fish-note"></span>
+          <button class="px btn primary" type="submit" id="fish-save">Enregistrer</button>
         </div>
-        <p class="note" id="fish-note">Spoken replies are billed to your own Fish Audio account.</p>
+        <p class="note" id="fish-note">Les réponses vocales sont facturées sur ton propre compte Fish Audio.</p>
       </form>
       <p class="error" id="fish-error" role="alert" hidden></p>
       <ul class="rows" id="talk-rows" hidden>
-        <li class="px row"><div><h2>Auto-listen</h2><p>Mic opens when I ask you something.</p></div><button class="px switch" type="button" role="switch" id="autolisten-switch" aria-label="Auto-listen"></button></li>
-        <li class="px row" id="wake-row"><div><h2>Wake word</h2><p>Say “Hey Jarvis” to talk. Mic stays on.</p></div><button class="px switch" type="button" role="switch" id="wake-switch" aria-label="Wake word"></button></li>
+        <li class="px row"><div><h2>Écoute automatique</h2><p>Le micro s’ouvre quand je te pose une question.</p></div><button class="px switch" type="button" role="switch" id="autolisten-switch" aria-label="Écoute automatique"></button></li>
+        <li class="px row" id="wake-row"><div><h2>Mot d’activation</h2><p>Dis « Hey Jarvis » pour parler. Le micro reste allumé.</p></div><button class="px switch" type="button" role="switch" id="wake-switch" aria-label="Mot d’activation"></button></li>
       </ul>
     </section>
 
-    <section class="step" id="step-demo" data-name="What I can do" aria-labelledby="h-demo" hidden>
-      <h1 id="h-demo">Here's what I can do</h1>
+    <section class="step" id="step-demo" data-name="Ce que je sais faire" aria-labelledby="h-demo" hidden>
+      <h1 id="h-demo">Voilà ce que je sais faire</h1>
       <div class="demo-head">
-        <p class="lead" id="demo-lead">Watch me draw on your desktop.</p>
-        <button class="px btn primary" type="button" id="demo-again">Try me out</button>
+        <p class="lead" id="demo-lead">Regarde-moi dessiner sur ton bureau.</p>
+        <button class="px btn primary" type="button" id="demo-again">Essaie-moi</button>
       </div>
       <p class="sr-only" id="demo-say" aria-live="polite"></p>
       <ul class="rows" id="demo-rows"></ul>
     </section>
 
-    <section class="step" id="step-keys" data-name="Shortcuts" aria-labelledby="h-3" hidden>
-      <h1 id="h-3">Your shortcuts</h1>
-      <p class="lead" id="keys-lead">These work from anywhere. Change them if you like.</p>
+    <section class="step" id="step-keys" data-name="Raccourcis" aria-labelledby="h-3" hidden>
+      <h1 id="h-3">Tes raccourcis</h1>
+      <p class="lead" id="keys-lead">Ils marchent partout. Change-les si tu veux.</p>
       <div class="px keyrow" id="talk-row">
         <div class="keyrow-head">
-          <h2>Talk to me</h2>
-          <p id="talk-hint">Hold to talk. Tap to listen hands-free.</p>
-          <p id="draw-tip" hidden>Hold and circle something to mark it.</p>
+          <h2>Me parler</h2>
+          <p id="talk-hint">Maintiens pour parler. Appuie une fois pour écouter mains libres.</p>
+          <p id="draw-tip" hidden>Maintiens et entoure quelque chose pour le marquer.</p>
         </div>
-        <div class="chords" id="chords" role="radiogroup" aria-label="Talk shortcut"></div>
+        <div class="chords" id="chords" role="radiogroup" aria-label="Raccourci pour parler"></div>
         <div class="try" id="try">
           <span class="try-label" id="try-label"></span>
           <span class="meter" id="meter" aria-hidden="true"></span>
@@ -145,86 +145,86 @@
       </div>
       <div class="px keyrow" id="hotkey-row">
         <div class="kline">
-          <div><h2 id="write-h">Type to me</h2><p>Tap, then type.</p></div>
+          <div><h2 id="write-h">M’écrire</h2><p>Appuie, puis écris.</p></div>
           <div class="chords" id="write-chords" role="radiogroup" aria-labelledby="write-h"></div>
         </div>
         <div class="kline">
-          <div><h2>Show or hide me</h2><p>Bring me back any time.</p></div>
+          <div><h2>M’afficher ou me masquer</h2><p>Rappelle-moi à tout moment.</p></div>
           <div class="summon">
             <span class="caps" id="summon-caps"></span>
-            <button class="px btn ghost" type="button" id="summon-change" aria-label="Change the show or hide shortcut">Change</button>
+            <button class="px btn ghost" type="button" id="summon-change" aria-label="Changer le raccourci pour afficher ou masquer">Changer</button>
           </div>
         </div>
         <div class="kline" id="snap-line">
-          <div><h2>Ask about an area</h2><p>Drag a box, then ask.</p></div>
+          <div><h2>Interroger sur une zone</h2><p>Trace un cadre, puis pose ta question.</p></div>
           <div class="summon">
             <span class="caps" id="snap-caps"></span>
-            <button class="px btn ghost" type="button" id="snap-change" aria-label="Change the ask about an area shortcut">Change</button>
+            <button class="px btn ghost" type="button" id="snap-change" aria-label="Changer le raccourci pour interroger sur une zone">Changer</button>
           </div>
         </div>
       </div>
       <div class="px keyrow" id="bind-row" hidden>
         <div class="keyrow-head">
-          <h2>Pick your keys</h2>
-          <p>Your desktop doesn't let apps grab keys, so add each as a custom shortcut in its keyboard settings (GNOME: Settings › Keyboard; KDE: System Settings › Shortcuts).</p>
+          <h2>Choisis tes touches</h2>
+          <p>Ton bureau ne laisse pas les applis capter les touches : ajoute chacune comme raccourci personnalisé dans les réglages du clavier (GNOME : Réglages › Clavier ; KDE : Configuration du système › Raccourcis).</p>
         </div>
         <div id="bind-list"></div>
       </div>
       <p class="error" id="keys-error" role="alert" hidden></p>
     </section>
 
-    <section class="step" id="step-chat" data-name="About you" aria-labelledby="chat-q" hidden>
+    <section class="step" id="step-chat" data-name="À ton sujet" aria-labelledby="chat-q" hidden>
       <p class="count" id="chat-count"></p>
-      <h1 id="chat-q">Getting to know you</h1>
+      <h1 id="chat-q">Faisons connaissance</h1>
       <p class="lead chat-lead" id="chat-lead"></p>
-      <p class="waiting chat-busy" id="chat-busy" hidden><span class="led busy"></span> Thinking</p>
+      <p class="waiting chat-busy" id="chat-busy" hidden><span class="led busy"></span> Je réfléchis…</p>
       <!-- Each turn read out once it's all in, not word by word as it reveals. -->
       <p class="sr-only" id="chat-say" aria-live="polite"></p>
       <form class="inline chat-form" id="chat-form" hidden>
-        <label for="chat-input" class="sr-only">Your answer</label>
+        <label for="chat-input" class="sr-only">Ta réponse</label>
         <div class="field-row">
-          <span class="px field"><input id="chat-input" maxlength="500" autocomplete="off" placeholder="Type your answer…"></span>
+          <span class="px field"><input id="chat-input" maxlength="500" autocomplete="off" placeholder="Écris ta réponse…"></span>
         </div>
         <p class="chat-hint" id="chat-hint" hidden></p>
-        <p class="chat-talk" id="chat-talk" hidden><span>Or hold</span> <span id="chat-talk-keys"></span> <span>and talk</span><span class="meter" id="chat-meter" aria-hidden="true"></span></p>
+        <p class="chat-talk" id="chat-talk" hidden><span>Ou maintiens</span> <span id="chat-talk-keys"></span> <span>et parle</span><span class="meter" id="chat-meter" aria-hidden="true"></span></p>
       </form>
       <div class="chat-facts" id="chat-facts" hidden>
-        <h2>What I'll remember</h2>
+        <h2>Ce dont je me souviendrai</h2>
         <ul class="rows" id="chat-facts-list"></ul>
       </div>
     </section>
-    <section class="step" id="step-secondbrain" data-name="Second brain" aria-labelledby="h-secondbrain" hidden>
-      <h1 id="h-secondbrain">Your second brain</h1>
-      <p class="lead">A folder for your notes and memory. I follow its rules and work from its files.</p>
+    <section class="step" id="step-secondbrain" data-name="Second cerveau" aria-labelledby="h-secondbrain" hidden>
+      <h1 id="h-secondbrain">Ton second cerveau</h1>
+      <p class="lead">Un dossier pour tes notes et ma mémoire. Je suis ses règles et je travaille à partir de ses fichiers.</p>
       <div class="providers" id="brain-choices" role="radiogroup" aria-labelledby="h-secondbrain"></div>
       <div class="px keyrow" id="brain-pick" hidden>
         <div class="kline">
-          <div><h2>Folder</h2><p id="brain-folder">None chosen yet</p></div>
-          <button class="px btn ghost" type="button" id="brain-choose">Choose Folder</button>
+          <div><h2>Dossier</h2><p id="brain-folder">Aucun pour l’instant</p></div>
+          <button class="px btn ghost" type="button" id="brain-choose">Choisir un dossier</button>
         </div>
       </div>
       <p class="error" id="brain-error" role="alert" hidden></p>
-      <p class="note">It stays on this computer. Change it any time on the Second brain page of the Jarvis panel.</p>
+      <p class="note">Il reste sur cet ordinateur. Tu peux le changer à tout moment dans la page Second cerveau du panneau Jarvis.</p>
     </section>
-    <section class="step" id="step-find" data-name="Find me" aria-labelledby="h-4" hidden>
-      <h1 id="h-4">Find me up here</h1>
-      <p class="lead"><span id="find-where">I live in your menu bar. Click </span><span class="glyph"><svg class="trayicon" viewBox="0 0 36 36" aria-hidden="true" fill="currentColor"><rect x="30" y="3" width="2" height="2"/><rect x="27" y="6" width="2" height="2"/><rect x="30" y="6" width="2" height="2"/><rect x="33" y="6" width="2" height="2"/><rect x="30" y="9" width="2" height="2"/><rect x="6" y="12" width="2" height="2"/><rect x="9" y="12" width="2" height="2"/><rect x="12" y="12" width="2" height="2"/><rect x="15" y="12" width="2" height="2"/><rect x="3" y="15" width="2" height="2"/><rect x="6" y="15" width="2" height="2"/><rect x="9" y="15" width="2" height="2"/><rect x="12" y="15" width="2" height="2"/><rect x="15" y="15" width="2" height="2"/><rect x="18" y="15" width="2" height="2"/><rect x="0" y="18" width="2" height="2"/><rect x="3" y="18" width="2" height="2"/><rect x="9" y="18" width="2" height="2"/><rect x="12" y="18" width="2" height="2"/><rect x="18" y="18" width="2" height="2"/><rect x="21" y="18" width="2" height="2"/><rect x="0" y="21" width="2" height="2"/><rect x="3" y="21" width="2" height="2"/><rect x="9" y="21" width="2" height="2"/><rect x="12" y="21" width="2" height="2"/><rect x="18" y="21" width="2" height="2"/><rect x="21" y="21" width="2" height="2"/><rect x="0" y="24" width="2" height="2"/><rect x="3" y="24" width="2" height="2"/><rect x="6" y="24" width="2" height="2"/><rect x="9" y="24" width="2" height="2"/><rect x="12" y="24" width="2" height="2"/><rect x="15" y="24" width="2" height="2"/><rect x="18" y="24" width="2" height="2"/><rect x="21" y="24" width="2" height="2"/><rect x="3" y="27" width="2" height="2"/><rect x="6" y="27" width="2" height="2"/><rect x="9" y="27" width="2" height="2"/><rect x="12" y="27" width="2" height="2"/><rect x="15" y="27" width="2" height="2"/><rect x="18" y="27" width="2" height="2"/><rect x="6" y="30" width="2" height="2"/><rect x="9" y="30" width="2" height="2"/><rect x="12" y="30" width="2" height="2"/><rect x="15" y="30" width="2" height="2"/></svg></span><span class="sr-only">the Jarvis icon</span> for chats, settings, sign-ins and this guide.</p>
+    <section class="step" id="step-find" data-name="Me retrouver" aria-labelledby="h-4" hidden>
+      <h1 id="h-4">Retrouve-moi ici, en haut</h1>
+      <p class="lead"><span id="find-where">J’habite dans ta barre de menus. Clique sur </span><span class="glyph"><svg class="trayicon" viewBox="0 0 36 36" aria-hidden="true" fill="currentColor"><rect x="30" y="3" width="2" height="2"/><rect x="27" y="6" width="2" height="2"/><rect x="30" y="6" width="2" height="2"/><rect x="33" y="6" width="2" height="2"/><rect x="30" y="9" width="2" height="2"/><rect x="6" y="12" width="2" height="2"/><rect x="9" y="12" width="2" height="2"/><rect x="12" y="12" width="2" height="2"/><rect x="15" y="12" width="2" height="2"/><rect x="3" y="15" width="2" height="2"/><rect x="6" y="15" width="2" height="2"/><rect x="9" y="15" width="2" height="2"/><rect x="12" y="15" width="2" height="2"/><rect x="15" y="15" width="2" height="2"/><rect x="18" y="15" width="2" height="2"/><rect x="0" y="18" width="2" height="2"/><rect x="3" y="18" width="2" height="2"/><rect x="9" y="18" width="2" height="2"/><rect x="12" y="18" width="2" height="2"/><rect x="18" y="18" width="2" height="2"/><rect x="21" y="18" width="2" height="2"/><rect x="0" y="21" width="2" height="2"/><rect x="3" y="21" width="2" height="2"/><rect x="9" y="21" width="2" height="2"/><rect x="12" y="21" width="2" height="2"/><rect x="18" y="21" width="2" height="2"/><rect x="21" y="21" width="2" height="2"/><rect x="0" y="24" width="2" height="2"/><rect x="3" y="24" width="2" height="2"/><rect x="6" y="24" width="2" height="2"/><rect x="9" y="24" width="2" height="2"/><rect x="12" y="24" width="2" height="2"/><rect x="15" y="24" width="2" height="2"/><rect x="18" y="24" width="2" height="2"/><rect x="21" y="24" width="2" height="2"/><rect x="3" y="27" width="2" height="2"/><rect x="6" y="27" width="2" height="2"/><rect x="9" y="27" width="2" height="2"/><rect x="12" y="27" width="2" height="2"/><rect x="15" y="27" width="2" height="2"/><rect x="18" y="27" width="2" height="2"/><rect x="6" y="30" width="2" height="2"/><rect x="9" y="30" width="2" height="2"/><rect x="12" y="30" width="2" height="2"/><rect x="15" y="30" width="2" height="2"/></svg></span><span class="sr-only">l’icône Jarvis</span> pour les discussions, les réglages, les connexions et ce guide.</p>
       <div class="px menubar" id="find-bar" aria-hidden="true">
         <span class="mb-more">^</span>
         <span class="mb-item"></span><span class="mb-item short"></span><span class="mb-item"></span>
         <span class="mb-me"><svg class="trayicon" viewBox="0 0 36 36" aria-hidden="true" fill="currentColor"><rect x="30" y="3" width="2" height="2"/><rect x="27" y="6" width="2" height="2"/><rect x="30" y="6" width="2" height="2"/><rect x="33" y="6" width="2" height="2"/><rect x="30" y="9" width="2" height="2"/><rect x="6" y="12" width="2" height="2"/><rect x="9" y="12" width="2" height="2"/><rect x="12" y="12" width="2" height="2"/><rect x="15" y="12" width="2" height="2"/><rect x="3" y="15" width="2" height="2"/><rect x="6" y="15" width="2" height="2"/><rect x="9" y="15" width="2" height="2"/><rect x="12" y="15" width="2" height="2"/><rect x="15" y="15" width="2" height="2"/><rect x="18" y="15" width="2" height="2"/><rect x="0" y="18" width="2" height="2"/><rect x="3" y="18" width="2" height="2"/><rect x="9" y="18" width="2" height="2"/><rect x="12" y="18" width="2" height="2"/><rect x="18" y="18" width="2" height="2"/><rect x="21" y="18" width="2" height="2"/><rect x="0" y="21" width="2" height="2"/><rect x="3" y="21" width="2" height="2"/><rect x="9" y="21" width="2" height="2"/><rect x="12" y="21" width="2" height="2"/><rect x="18" y="21" width="2" height="2"/><rect x="21" y="21" width="2" height="2"/><rect x="0" y="24" width="2" height="2"/><rect x="3" y="24" width="2" height="2"/><rect x="6" y="24" width="2" height="2"/><rect x="9" y="24" width="2" height="2"/><rect x="12" y="24" width="2" height="2"/><rect x="15" y="24" width="2" height="2"/><rect x="18" y="24" width="2" height="2"/><rect x="21" y="24" width="2" height="2"/><rect x="3" y="27" width="2" height="2"/><rect x="6" y="27" width="2" height="2"/><rect x="9" y="27" width="2" height="2"/><rect x="12" y="27" width="2" height="2"/><rect x="15" y="27" width="2" height="2"/><rect x="18" y="27" width="2" height="2"/><rect x="6" y="30" width="2" height="2"/><rect x="9" y="30" width="2" height="2"/><rect x="12" y="30" width="2" height="2"/><rect x="15" y="30" width="2" height="2"/></svg></span>
         <span class="mb-clock">9:41</span>
       </div>
-      <p class="tip" id="find-tip" hidden>Don't see me? Click the <b>^</b> arrow next to the clock. To keep me in view, drag my icon onto the taskbar.</p>
-      <button class="link" type="button" id="find-show" hidden>Always show my icon</button>
+      <p class="tip" id="find-tip" hidden>Tu ne me vois pas ? Clique sur la flèche <b>^</b> à côté de l’horloge. Pour me garder visible, glisse mon icône sur la barre des tâches.</p>
+      <button class="link" type="button" id="find-show" hidden>Toujours afficher mon icône</button>
       <dl class="recap" id="recap"></dl>
     </section>
 
     <footer class="nav">
-      <button class="btn text" type="button" id="back">Back</button>
+      <button class="btn text" type="button" id="back">Retour</button>
       <span class="spacer"></span>
-      <button class="link" type="button" id="skip" hidden>Skip for now</button>
-      <button class="px btn primary" type="button" id="next">Let's go</button>
+      <button class="link" type="button" id="skip" hidden>Passer pour l’instant</button>
+      <button class="px btn primary" type="button" id="next">C’est parti</button>
     </footer>
   </main>
 </div>

@@ -75,7 +75,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'livebrain-'));
   await brain.start();
   const { config } = t.calls[0].params;
   assert.match(config.systemInstruction, /reply in the language they're speaking/i);
-  assert.match(config.systemInstruction, /not sure, use English/i);
+  assert.match(config.systemInstruction, /not sure, use French/i);
   assert.match(config.systemInstruction, /keep that one language for the whole call/i);
   assert.match(config.systemInstruction, /never switch because a bit of audio was unclear/i);
   assert.match(config.systemInstruction, /only when they clearly switch themselves/i);

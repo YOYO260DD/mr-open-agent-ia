@@ -102,7 +102,7 @@
       case 'quote': { const q = mk('blockquote'); for (const b of blk.c) q.append(block(b)); return q; }
       case 'code': { const pre = mk('pre'), c = mk('code'); c.textContent = blk.s; pre.append(c); return pre; }
       case 'hr': return mk('hr');
-      case 'src': { const p = mk('p', 'rp-src'); p.append('Sources: '); spans(p, blk.c); return p; }
+      case 'src': { const p = mk('p', 'rp-src'); p.append('Sources : '); spans(p, blk.c); return p; }
       case 'table': {
         const wrapEl = mk('div', 'rp-table'), t = mk('table'), thead = mk('thead'), tb = mk('tbody'), hr = mk('tr');
         for (const c of blk.head) { const th = mk('th'); th.scope = 'col'; th.dir = 'auto'; spans(th, c); hr.append(th); }
@@ -132,12 +132,12 @@
     el = document.createElement('section');
     el.className = 'rp';
     el.setAttribute('role', 'region');
-    el.setAttribute('aria-label', 'Answer from the web');
+    el.setAttribute('aria-label', 'Réponse du web');
     const inner = document.createElement('div'); inner.className = 'rp-in';
     const head = document.createElement('div'); head.className = 'rp-head';
     const dot = document.createElement('span'); dot.className = 'rp-dot'; dot.setAttribute('aria-hidden', 'true');
     statusEl = document.createElement('span'); statusEl.className = 'rp-status'; statusEl.setAttribute('aria-live', 'polite');
-    const x = document.createElement('button'); x.className = 'rp-x'; x.type = 'button'; x.setAttribute('aria-label', 'Close');
+    const x = document.createElement('button'); x.className = 'rp-x'; x.type = 'button'; x.setAttribute('aria-label', 'Fermer');
     x.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>';
     x.addEventListener('click', () => api.close());
     body = document.createElement('div'); body.className = 'rp-body';
@@ -219,7 +219,7 @@
     get center() { if (!api.isOpen) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; },
     // Where it is, so drawn cards keep off it: [x, y, w, h], or null when it's closed.
     get rect() { if (!api.isOpen) return null; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; },
-    open({ status = 'Searching the web', near } = {}) {
+    open({ status = 'Recherche sur le web', near } = {}) {
       clearTimeout(closeTimer);
       if (!el) build();
       const wasOpen = api.isOpen;
@@ -234,7 +234,7 @@
     },
     status(s) { if (el) statusEl.textContent = s; return api; },
     append(s) { if (!el) return api; text += s; schedule(); return api; },
-    end(label = 'From the web') {
+    end(label = 'Depuis le web') {
       if (!el) return api;
       streaming = false; el.classList.remove('busy'); statusEl.textContent = label;
       schedule(); armClose();
