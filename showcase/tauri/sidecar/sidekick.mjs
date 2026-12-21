@@ -3086,7 +3086,13 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   else if (m.type === 'system_sleep') liveCall.hangUp('sleep');
   else if (m.type === 'write_tap') onWriteTap();
   // The fixed bubble: a click talks (as the talk shortcut, hands-free), a double-click opens the type bar, a drag saves where it sits.
-  else if (m.type === 'bubble_tap') { if (voiceModeOf(config) === 'live') { if (!liveCall.open) { interruptQuietly('live'); speech.stop(); } liveCall.toggle().catch((e) => console.error('live', e)); } else onCli('talk').catch((e) => console.error('talk', e)); }
+  else if (m.type === 'bubble_tap') {
+    // A tap opens both ways in: the mic and the typing field, so they can talk or write. A tap on an open Live call hangs up and closes the field.
+    const opening = voiceModeOf(config) !== 'live' || !liveCall.open;
+    if (voiceModeOf(config) === 'live') { if (!liveCall.open) { interruptQuietly('live'); speech.stop(); } liveCall.toggle().catch((e) => console.error('live', e)); } else onCli('talk').catch((e) => console.error('talk', e));
+    if (opening && !barAsk && !onboarding) typeToAsk().catch((e) => console.error('ask', e));
+    else if (!opening) barAsk?.abort();
+  }
   else if (m.type === 'bubble_double') onWriteTap();
   else if (m.type === 'fixed_pos' && Number.isFinite(m.x) && Number.isFinite(m.y)) { config.fixedPos = { x: Math.round(m.x), y: Math.round(m.y) }; saveConfig(); }
   else if (m.type === 'auto_listen') {
