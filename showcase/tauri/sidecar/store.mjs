@@ -533,6 +533,15 @@ export async function clearFacts() {
   return n;
 }
 
+/** Corrects a fact's text in place (the user fixing what Jarvis remembered); null if it's gone. */
+export async function editFact(id, text) {
+  const f = loadMemory().facts.find((x) => x.id === id), t = String(text).trim().replace(/\s+/g, ' ').slice(0, 240);
+  if (!f || !t) return null;
+  f.text = t; f.updatedAt = Date.now();
+  await saveMemory();
+  return f;
+}
+
 export async function forgetFact(id) {
   const facts = loadMemory().facts, i = facts.findIndex((f) => f.id === id);
   if (i < 0) return null;

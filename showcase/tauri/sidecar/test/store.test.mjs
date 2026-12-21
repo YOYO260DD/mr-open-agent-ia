@@ -150,6 +150,8 @@ console.log('store tests: all passed');
   const b = await S3.addFact('ken hates long intros!');
   assert.equal(a.id, b.id, 'near-duplicate facts are merged');
   assert.ok(S3.listFacts().some((f) => f.id === a.id));
+  assert.equal((await S3.editFact(a.id, '  Ken likes   short intros ')).text, 'Ken likes short intros', 'a fact is corrected in place');
+  assert.equal(await S3.editFact('missing', 'x'), null, 'editing a forgotten fact does nothing');
   assert.ok(await S3.forgetFact(a.id));
   assert.equal(S3.listFacts().some((f) => f.id === a.id), false, 'forgotten');
   const soon = await S3.addCommitment('ping', Date.now() + 5_000);

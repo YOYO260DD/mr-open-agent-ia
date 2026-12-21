@@ -466,14 +466,20 @@
     const f = state.facts, q = ui.q.trim().toLowerCase();
     const hits = q ? f.filter((x) => x.text.toLowerCase().includes(q)) : f;
     const { box, nav } = paged('facts', hits, (x) => el('li', { className: 'item mem' },
-      el('span', { className: 'text', dir: 'auto', textContent: x.text, title: x.text }),
+      // Corriger : the text is a field; Enter or leaving it saves the change, Escape puts it back.
+      el('input', { className: 'text mem-edit', dir: 'auto', value: x.text, title: x.text, maxLength: 240, spellcheck: false, 'aria-label': `Corriger le souvenir : ${x.text}`,
+        on: { change: (e) => { const v = e.target.value.trim(); if (v && v !== x.text) act(`factedit:${x.id}:${v}`); else e.target.value = x.text; },
+          keydown: (e) => { if (e.key === 'Enter') e.target.blur(); else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.target.value = x.text; e.target.blur(); } } } }),
       el('span', { className: 'row-btns icons' }, iconArmed('x', 'Oublier', `forget:${x.id}`, `forget:${x.id}`, `Oublier : ${x.text}`))), { label: 'Ce dont je me souviens', empty: q ? `Aucun résultat pour « ${ui.q.trim()} ».` : EMPTY, id: 'facts-box' });
     // Search once there's more than a page: it looks through all of them, and the pages follow the matches.
     const search = f.length > (ui.per.facts ?? 8) || q ? el('div', { className: 'find' }, el('span', { className: 'px field' },
       el('input', { type: 'search', id: 'find-facts', value: ui.q, placeholder: `Rechercher dans ${f.length} souvenir${f.length > 1 ? 's' : ''}`, 'aria-label': 'Rechercher dans mes souvenirs', autocomplete: 'off', spellcheck: false,
         on: { input: (e) => { ui.q = e.target.value; ui.pg.facts = 0; refreshFacts(); }, keydown: (e) => { if (e.key === 'Escape' && ui.q) { e.preventDefault(); e.stopPropagation(); e.target.value = ui.q = ''; refreshFacts(); } } } }))) : null;
+    const add = el('div', { className: 'find' }, el('span', { className: 'px field' },
+      el('input', { type: 'text', id: 'add-fact', placeholder: 'Ajouter un souvenir (Entrée pour enregistrer)', 'aria-label': 'Ajouter un souvenir', maxLength: 240, autocomplete: 'off',
+        on: { keydown: (e) => { const v = e.target.value.trim(); if (e.key === 'Enter' && v) { act(`factadd:${v}`); e.target.value = ''; } } } })));
     return [
-      el('div', { className: 'group paged', role: 'tabpanel', id: 'mem-panel', 'aria-labelledby': 'tab-facts' }, search, box),
+      el('div', { className: 'group paged', role: 'tabpanel', id: 'mem-panel', 'aria-labelledby': 'tab-facts' }, add, search, box),
       foot(f.length ? armed('Tout oublier', `Oublier les ${f.length}`, 'forget-all', 'forgetall:yes', `Oublier les ${f.length} choses dont je me souviens`) : null, nav, 'facts-foot'),
     ];
   }
