@@ -128,15 +128,18 @@ export function inReadOnly(p, home, readOnly = []) {
 
 /** write_file. Existing files need a yes; secrets, startup files and system folders never. `own`: a folder that is
  *  the writer's own (an agent's folder), where overwriting needs no yes; only where the path really leads counts.
- *  `readOnly`: folders nothing may be written in (see inReadOnly). */
-export function checkWrite(p, home, { exists = false, own = null, readOnly = [] } = {}) {
+ *  `readOnly`: folders nothing may be written in (see inReadOnly). `extra`: folders outside home the user allowed
+ *  (settings.json writeDirs, e.g. a projects drive); protected files and the overwrite yes still apply there. */
+export function checkWrite(p, home, { exists = false, own = null, readOnly = [], extra = [] } = {}) {
   home = slash(home);
   const abs = norm(p, home), r = rel(abs, home), all = bothOf(abs);
   if (inReadOnly(abs, home, readOnly)) return { ...verdict(BLOCK, READ_ONLY_REASON), path: abs };
   if (all.some((a) => [...SECRET, ...NO_WRITE].some((re) => re.test(rel(a, home)) || re.test(a)))) {
     return { ...verdict(BLOCK, `${p} is a protected file (keys, settings, startup scripts or an app), so I won't write to it.`), path: abs };
   }
-  const realHome = realOf(home), inside = (a) => [home, realHome].some((h) => a.startsWith(h + '/')) || /^\/(private\/)?tmp\//.test(a);
+  const realHome = realOf(home);
+  const roots = [home, realHome, ...extra.map((d) => foldCase(norm(d, home)).replace(/\/+$/, ''))];
+  const inside = (a) => roots.some((h) => a.startsWith(h + '/') || foldCase(a).startsWith(h + '/')) || /^\/(private\/)?tmp\//.test(a);
   if (!all.every(inside)) {
     return { ...verdict(BLOCK, `I only write files inside your home folder, not ${p}.`), path: abs };
   }

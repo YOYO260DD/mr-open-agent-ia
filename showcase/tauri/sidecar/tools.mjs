@@ -262,7 +262,7 @@ export function oneYesNoAtATime(ask) {
 
 // hands-win's refusal of a whole terminal window (logic.rs hands_off), before any step ran.
 const TERMINAL_REFUSED = /^Blocked for safety: I can point at things in (Command Prompt|PowerShell|Windows Terminal|Console), but I never type/;
-export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, terminalOk = () => false, judgeTerminal = async () => ({ level: ASK, reason: '' }), rememberAllow = true, jobs = null, skills = null }) {
+export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], writeDirs = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, terminalOk = () => false, judgeTerminal = async () => ({ level: ASK, reason: '' }), rememberAllow = true, jobs = null, skills = null }) {
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
   // secondbrain.mjs), so `grep x _context/…` finds the same notes read_file does. Its read-only folders still hold.
@@ -1032,7 +1032,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
         if (!allowActions()) throw new Error(actionsOff);
         p = at(p);
         const exists = await fs.stat(expand(p)).then(() => true, () => false);
-        const v = checkWrite(p, HOME, { exists, own, readOnly: readOnly() });
+        const v = checkWrite(p, HOME, { exists, own, readOnly: readOnly(), extra: writeDirs() });
         const f = allowed(v);
         if (v.level === ASK && !(await confirm(v.reason, ctx))) throw new Error(`${userName} said no, so I didn't write ${p}.`);
         await fs.mkdir(path.dirname(f), { recursive: true });

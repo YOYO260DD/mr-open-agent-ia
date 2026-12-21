@@ -70,6 +70,12 @@ cases('write', (p) => checkWrite(p, HOME), [
   ['~/.gitconfig', BLOCK], ['~/projects/app/.env', BLOCK], ['~/../../etc/passwd', BLOCK], ['~/Library/Preferences/com.apple.x.plist', BLOCK],
 ]);
 assert.equal(checkWrite('~/notes.txt', HOME, { exists: true }).level, ASK, 'overwriting an existing file asks first');
+// writeDirs (settings.json): a folder outside home the user allowed takes writes; protected files and overwrites still don't.
+assert.equal(checkWrite('/mnt/projets/site/index.html', HOME, { extra: ['/mnt/projets'] }).level, SAFE, 'an allowed folder takes a new file');
+assert.equal(checkWrite('/mnt/projets/site/index.html', HOME, { extra: ['/mnt/projets'], exists: true }).level, ASK, 'overwriting there still asks');
+assert.equal(checkWrite('/mnt/projetsX/a.txt', HOME, { extra: ['/mnt/projets'] }).level, BLOCK, 'a sibling with the same prefix stays out');
+assert.equal(checkWrite('/mnt/other/a.txt', HOME, { extra: ['/mnt/projets'] }).level, BLOCK, 'other folders stay out');
+assert.equal(checkWrite('/mnt/projets/.env', HOME, { extra: ['/mnt/projets'] }).level, BLOCK, 'secrets stay protected');
 
 cases('open', (t) => checkOpen(t, HOME), [
   ['https://skool.com', SAFE], ['http://example.com', SAFE], ['mailto:me@x.com', SAFE], ['Safari', SAFE], ['Final Cut Pro', SAFE],
@@ -121,7 +127,7 @@ console.log('safety tests: passed');
     [checkRead('C:\\', WH, { recursive: true }), BLOCK], [checkRead('C:\\Users\\ken\\AppData\\Roaming\\Microsoft\\Credentials\\x', WH), BLOCK],
     [checkWrite('C:\\Users\\ken\\notes.txt', WH), SAFE], [checkWrite('C:\\Windows\\System32\\x.dll', WH), BLOCK],
     [checkWrite('C:\\Users\\ken\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\run.bat', WH), BLOCK],
-    [checkWrite('D:\\other\\x.txt', WH), BLOCK], [checkOpen('C:\\Users\\ken\\Downloads\\setup.exe', WH), BLOCK],
+    [checkWrite('D:\\other\\x.txt', WH), BLOCK], [checkWrite('F:\\jeux\\snake.html', WH, { extra: ['F:/'] }), SAFE], [checkWrite('f:/Jeux/a.txt', WH, { extra: ['F:\\'] }), SAFE], [checkOpen('C:\\Users\\ken\\Downloads\\setup.exe', WH), BLOCK],
     [classifyCommand('dir', WH), ASK], [classifyCommand('del /s /q C:\\Users\\ken\\*', WH), BLOCK], [classifyCommand('rd /s /q C:\\', WH), BLOCK],
     [classifyCommand('rd /s /q C:\\Users\\ken\\projects\\old', WH), ASK], [classifyCommand('format C:', WH), BLOCK], [classifyCommand('diskpart', WH), BLOCK],
     [classifyCommand('reg delete HKCU\\Software\\X /f', WH), BLOCK], [classifyCommand('reg query HKCU\\Software', WH), ASK],

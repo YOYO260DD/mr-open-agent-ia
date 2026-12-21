@@ -704,7 +704,7 @@ const { tools, hands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn 
   watchClicks: (on) => send({ type: 'watch_clicks', on: !!on }),
   onInkGone: (why) => logLine('ink_gone', { why }),
   askShell: (msg) => shellCall(msg),
-  workdir: WORKDIR, fileDir: brainDir, readOnly: rawDirs,
+  workdir: WORKDIR, fileDir: brainDir, readOnly: rawDirs, writeDirs: () => (Array.isArray(config.writeDirs) ? config.writeDirs.filter((d) => typeof d === 'string') : []),
   pointScale: () => pointScale(config.model ?? ''),
   jobs: { changed: () => { scheduleJobs(); panel(); }, run: (id) => runJob(getJob(id), { now: true }) },
   skills: { changed: () => panel(), used: (s) => { skillsUsed.add(s.slug); } },
