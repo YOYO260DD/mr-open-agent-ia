@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createWebFetchTool, createWebSearchTool, runSideWebSearch, runSideWebSearchViaClaudeCode } from '@kenkaiiii/ggcoder/web';
 import { z } from 'zod';
 import { parseSipsSize, readProblem, rematch, sameBounds, shotFits, shotMap, shotProblem, shotUnits, snapRect, toScreen } from './pointing.mjs';
-import { ASK, BLOCK, checkDrawAction, checkFetch, checkOpen, checkRead, checkWrite, classifyCommand, isRiskyClick, isYes, riskyKind } from './safety.mjs';
+import { ASK, BLOCK, checkDrawAction, checkTerminalCommand, checkFetch, checkOpen, checkRead, checkWrite, classifyCommand, isRiskyClick, isYes, riskyKind } from './safety.mjs';
 import { CARDS, DrawArgs, LIMITS, checkDraw, createLists, createParts, createPhotos, describeParts, faviconFor, pickTextMatch, quizNote, resolveTargets, wholeLines } from './draw.mjs';
 import { plain } from './intro.mjs';
 import { linuxSession, seesPointer } from './platform.mjs';
@@ -255,7 +255,9 @@ export function oneYesNoAtATime(ask) {
   };
 }
 
-export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, rememberAllow = true, jobs = null, skills = null }) {
+// hands-win's refusal of a whole terminal window (logic.rs hands_off), before any step ran.
+const TERMINAL_REFUSED = /^Blocked for safety: I can point at things in (Command Prompt|PowerShell|Windows Terminal|Console), but I never type/;
+export function createTools({ allowActions, ui, ask, openUrl, onCommitments, focus = null, firedReminders = () => [], showList, fmtWhen, commitmentsText, userName, onPlan = () => {}, speak = () => false, onHandoff = () => {}, watchClicks = () => {}, onInkGone = () => {}, askShell = async () => ({ ok: false, error: 'Jarvis isn\'t running.' }), workdir = HOME, fileDir = () => '', readOnly = () => [], own = null, sideSearch = async () => null, pointScale = () => 'pixels', skipAllow = () => false, terminalOk = () => false, judgeTerminal = async () => ({ level: ASK, reason: '' }), rememberAllow = true, jobs = null, skills = null }) {
   // Relative paths (and run_command) start in workdir: ~/Jarvis for the chat, its own folder for an agent.
   // fileDir: where the file tools' relative paths and run_command start instead, when set (the chat's second brain,
   // secondbrain.mjs), so `grep x _context/…` finds the same notes read_file does. Its read-only folders still hold.
@@ -337,6 +339,21 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
     const head = `${res.window.app}${res.window.title ? ` — ${res.window.title}` : ''}${others ? ` (front window; ${res.window.app} has ${others} more, which draw with text also searches)` : ''}`;
     if (!res.controls.length) return `${head}\n${res.note}`;
     return `${head}\n${controlList(res.controls, res.texts)}${res.elsewhere?.length ? `\nElsewhere on the page (scrolled out of view): ${res.elsewhere.join(' | ')}` : ''}`;
+  }
+  // Before typing into a terminal: switched on, no paste (it would skip the check), not on the fixed list, then the AI
+  // judgement: dangerous is refused, doubtful asks (Allow), safe goes.
+  async function terminalGuard(steps, ctx) {
+    if (!terminalOk()) throw new Error(`Blocked for safety: typing in a terminal is switched off (Général › Autorisations › Taper des commandes dans le terminal). Use run_command, or tell ${userName}.`);
+    if (steps.some((s) => s.do === 'key' && /(ctrl|control)\s*\+\s*v|shift\s*\+\s*insert/i.test(String(s.key)))) throw new Error('Blocked for safety: pasting into a terminal skips the command check; type the command instead.');
+    const typed = steps.filter((s) => s.do === 'type' || s.do === 'fill').map((s) => String(s.text ?? '')).join('\n').trim();
+    if (!typed) return;
+    const fixed = checkTerminalCommand(typed);
+    if (fixed) throw new Error(`Blocked for safety: ${fixed.reason} Don't try to get around this; tell ${userName} what you wanted to do instead.`);
+    const v = await judgeTerminal(typed).catch(() => ({ level: ASK, reason: '' }));
+    if (v.level === BLOCK) throw new Error(`Blocked for safety: the check found this command dangerous (${v.reason}). Don't try to get around this; tell ${userName}.`);
+    if (v.level === ASK && !(await confirm(`Taper dans le terminal : \`${typed.length > 70 ? typed.slice(0, 67) + '…' : typed}\` ?${v.reason ? ' ' + v.reason : ''}`, ctx))) {
+      throw new Error(`${userName} said no, so nothing was typed in the terminal.`);
+    }
   }
   // A yes/no in an input bubble. Stop (or the turn ending) counts as no.
   // Only the yes/no is skipped (skipAllow: the user turned "Skip Allow prompts" on). BLOCK verdicts never reach here.
@@ -908,7 +925,15 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
             delete s.label;
           }
           const plan = { steps: mapped, ...(t === 'front' ? {} : t.startsWith('window:') ? { window: +t.slice(7) } : { app: t }) };
-          const act = () => runAct(plan, ctx);
+          // A terminal (PowerShell, cmd, Windows Terminal): the helper refuses it until what's typed passed the fixed list and the AI check.
+          const act = async () => {
+            try { return await runAct(plan, ctx); } catch (err) {
+              if (plan.terminal || !TERMINAL_REFUSED.test(String(err?.message ?? err))) throw err;
+              await terminalGuard(mapped, ctx);
+              plan.terminal = true;
+              return runAct(plan, ctx);
+            }
+          };
           let res;
           try {
             try { res = await act(); }
@@ -1016,7 +1041,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
       execute: async ({ command }, ctx) => {
         if (!allowActions()) throw new Error(actionsOff);
         const cwd = fileDir() || workdir;
-        const v = classifyCommand(command, HOME, { exists: existsSync, cwd, own, readOnly: readOnly() });
+        const v = checkTerminalCommand(command) ?? classifyCommand(command, HOME, { exists: existsSync, cwd, own, readOnly: readOnly() }); // the terminal's fixed list holds here too
         if (v.level === BLOCK) throw new Error(`Blocked for safety: ${v.reason} Don't try to get around this; tell ${userName} what you wanted to do instead.`);
         if (v.level === ASK && !(await confirm(`Run \`${command.length > 70 ? command.slice(0, 67) + '…' : command}\`?${v.reason ? ' ' + v.reason : ''}`, ctx))) {
           throw new Error(`${userName} said no, so the command didn't run.`);

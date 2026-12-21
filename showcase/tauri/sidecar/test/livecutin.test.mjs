@@ -4,7 +4,7 @@
 // Live transport plays Gemini's side. Run: npm test
 import assert from 'node:assert/strict';
 import { createLiveBrain } from '../livebrain.mjs';
-import { createLiveCall } from '../livecall.mjs';
+import { createLiveCall, ECHO_GATE } from '../livecall.mjs';
 
 const fakeTransport = () => {
   const calls = [];
@@ -36,12 +36,12 @@ const frame = (level, ms = 21) => {
 const frames = (level, count) => Array.from({ length: count }, () => frame(level));
 const her = (data) => ({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data } }] } } });
 
-const setup = async () => {
+const setup = async (opts = {}) => {
   const t = fakeTransport();
   const uis = [];
   const call = createLiveCall({
     makeBrain: async (emit) => createLiveBrain({ emit, connect: t.connect, key: 'k', tools: [], system: () => 'You are Jarvis.' }),
-    ui: (m) => uis.push(m), send: () => {}, ask: async () => null, toClassic: () => {},
+    ui: (m) => uis.push(m), send: () => {}, ask: async () => null, toClassic: () => {}, ...opts,
   });
   await call.toggle();
   await until(() => t.calls.length === 1);
@@ -80,6 +80,18 @@ const setup = async () => {
   const { call, speech } = await setup();
   for (const f of frames(0.3, 20)) call.pcm(f);
   assert.equal(speech().length, 0);
+  call.hangUp();
+}
+
+{ // Windows echo gate: her echo (below the gate) goes out as silence and never cuts her; a loud voice still does.
+  const { s, call, speech } = await setup({ echoGate: ECHO_GATE });
+  s.server(her('A'.repeat(4000))); // ~125 ms of her voice playing
+  const sent = () => s.sent.filter((m) => m.realtime?.audio || m.realtime?.media).length;
+  for (const f of frames(0.06, 10)) call.pcm(f); // echo: above CUT_IN, below the gate
+  assert.ok(!speech().some((m) => m.stop), 'her own echo does not cut her');
+  assert.ok(sent() > 0, 'the gated frames still go out (as silence)');
+  for (const f of frames(0.3, 8)) call.pcm(f);
+  assert.deepEqual(speech().at(-1), { kind: 'speech', stop: true }, 'a loud voice still cuts in');
   call.hangUp();
 }
 

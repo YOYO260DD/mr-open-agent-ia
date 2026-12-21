@@ -801,12 +801,12 @@
   // choice answers; Live: a Gemini Live call, which needs a Gemini key). Then what it needs, then what I say.
   // The rest (mic, language, auto-listen, voice models) waits behind Avancé.
   function voicePage() {
-    const v = state.voice, live = state.voiceMode === 'live';
+    const v = state.voice, live = state.voiceMode === 'live', openai = live && state.liveProvider === 'openai';
     const tts = TTS_NAMES[state.tts] ? state.tts : 'fish', T = TTS_NAMES[tts], studio = tts === 'voicestudio', hasKey = studio || !!state[`${tts}Key`];
     const shared = tts === 'gemini' && hasKey && !!state.geminiShared;
     const needs = (hint) => (v?.on ? hint : 'Nécessite le contrôle vocal activé');
     const keyRow = (id, name, why) => {
-      const has = !!state[`${id}Key`], sh = id === 'gemini' && has && !!state.geminiShared;
+      const has = !!state[`${id}Key`], sh = has && !!state[`${id}Shared`];
       return [el('div', { className: 'setting' },
         el('span', {}, `Clé ${name}`, el('small', { textContent: sh ? 'Partagée avec la page Modèles' : has ? `Enregistrée ${where()}` : why })),
         el('span', { className: 'row-btns' },
@@ -815,15 +815,22 @@
       keyForm(id, name, (key) => send({ type: `panel_${id}key`, key }))];
     };
     // 1. The mode.
-    const mode = group('1. Mode', live ? 'Un appel en mains libres avec Gemini Live : coupe-moi la parole quand tu veux.' : 'J’écoute sur cet ordinateur, je réfléchis avec ton IA, puis je parle.', null,
+    const mode = group('1. Mode', live ? `Un appel en mains libres avec ${openai ? 'OpenAI Realtime' : 'Gemini Live'} : coupe-moi la parole quand tu veux.` : 'J’écoute sur cet ordinateur, je réfléchis avec ton IA, puis je parle.', null,
       picks('Voice mode', [['classic', 'Local'], ['live', 'Live']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
         { classic: 'La reconnaissance vocale tourne sur ton ordinateur. Rien à payer pour écouter.', live: 'Un appel Gemini Live : très rapide, mais il faut une clé Gemini (facturée par Google).' }));
     // 2. What the mode needs: Live, its key; Local, the speech model to download and staying in the background.
     const dl = v?.download;
     const setup = live
-      ? group('2. Clé nécessaire', 'Gemini Live utilise ta clé Google AI Studio.', null, ...keyRow('gemini', 'Gemini', 'Nécessaire pour le mode Live'),
-        el('div', { className: 'setting' }, el('span', { id: 'lbl-realtime' }, 'Clé Realtime (bientôt)', el('small', { textContent: 'OpenAI Realtime arrive plus tard.' })),
-          el('span', { className: 'px field' }, el('input', { type: 'password', disabled: true, placeholder: 'Bientôt', 'aria-labelledby': 'lbl-realtime' }))))
+      ? group('2. Fournisseur et clé', openai ? 'OpenAI Realtime utilise ta clé API OpenAI (facturée par OpenAI).' : 'Gemini Live utilise ta clé Google AI Studio.', null,
+        el('span', { className: 'px field select' },
+          el('select', { 'aria-label': 'Fournisseur du mode Live', 'data-k': 'liveprovider', on: { change: (e) => act(`liveprovider:${e.target.value}`) } },
+            [['gemini', 'Gemini Live'], ['openai', 'OpenAI Realtime']].map(([id, name]) => el('option', { value: id, textContent: name, selected: id === (state.liveProvider ?? 'gemini') })))),
+        ...(openai ? keyRow('openai', 'OpenAI Realtime', 'Nécessaire pour OpenAI Realtime') : keyRow('gemini', 'Gemini', 'Nécessaire pour le mode Live')),
+        openai ? el('div', { className: 'reveal', 'data-anim': 'realtime-model' },
+          el('p', { className: 'sub', textContent: 'Modèle Realtime' }),
+          el('span', { className: 'px field select' },
+            el('select', { 'aria-label': 'Modèle OpenAI Realtime', 'data-k': 'realtimemodel', on: { change: (e) => act(`realtimemodel:${e.target.value}`) } },
+              (state.realtimeModels ?? []).map((id) => el('option', { value: id, textContent: id, selected: id === state.realtimeModel }))))) : null)
       : !v ? group('2. Écoute', 'La saisie vocale n’est pas disponible sur cet ordinateur.', null)
       : group('2. Sur cet ordinateur', dl ? `À télécharger : le modèle de reconnaissance vocale (${dl.size}). Une seule fois.` : 'Le modèle de reconnaissance vocale est prêt.', null,
         toggle('Contrôle vocal', dl
@@ -1014,12 +1021,12 @@
   // What I may do: a preset, or Personnalisé to set each permission. Each preset is the three switches the sidecar
   // already has (actions, skipAllow, learnSkills); picking one flips the ones that differ.
   const PERM_PRESETS = {
-    prudent: { actions: false, skipAllow: false, learnSkills: false },
-    balanced: { actions: true, skipAllow: false, learnSkills: true },
-    free: { actions: true, skipAllow: true, learnSkills: true },
+    prudent: { actions: false, skipAllow: false, learnSkills: false, terminal: false },
+    balanced: { actions: true, skipAllow: false, learnSkills: true, terminal: true },
+    free: { actions: true, skipAllow: true, learnSkills: true, terminal: true },
   };
-  const PERM_IDS = { actions: 'actions', skipAllow: 'skipallow', learnSkills: 'learnskills' };
-  const permNow = () => ({ actions: !!state.actions, skipAllow: !!state.actions && !!state.skipAllow, learnSkills: state.learnSkills == null ? null : !!state.learnSkills });
+  const PERM_IDS = { actions: 'actions', skipAllow: 'skipallow', learnSkills: 'learnskills', terminal: 'terminal' };
+  const permNow = () => ({ actions: !!state.actions, skipAllow: !!state.actions && !!state.skipAllow, learnSkills: state.learnSkills == null ? null : !!state.learnSkills, terminal: state.terminal == null ? null : !!state.terminal });
   function permPreset() {
     const now = permNow();
     return Object.keys(PERM_PRESETS).find((k) => Object.entries(PERM_PRESETS[k]).every(([x, v]) => now[x] == null || now[x] === v)) ?? 'custom';
@@ -1029,7 +1036,7 @@
     ui.perm = null;
     const want = PERM_PRESETS[k], now = permNow();
     // Actions first: skipping Allow only counts while actions are on.
-    for (const x of ['actions', 'skipAllow', 'learnSkills']) {
+    for (const x of ['actions', 'skipAllow', 'learnSkills', 'terminal']) {
       if (now[x] == null) continue;
       const cur = x === 'skipAllow' ? !!state.skipAllow : now[x];
       if (cur !== want[x]) act(PERM_IDS[x]);
@@ -1049,6 +1056,7 @@
         preset === 'custom' ? el('div', { className: 'reveal', 'data-anim': 'perm-custom' },
           toggle(withIco('files', 'Modifier des fichiers et lancer des commandes'), `${allow(state.actions)} · et piloter tes autres applis`, state.actions, () => act('actions'), 'actions'),
           toggle(withIco('bolt', 'Agir sans demander'), state.actions ? `${allow(state.skipAllow)} · les étapes bloquées restent bloquées` : 'Nécessite l’autorisation ci-dessus', state.actions && state.skipAllow, () => { if (state.actions) act('skipallow'); }, 'skipallow'),
+          state.terminal != null ? toggle(withIco('bolt', 'Taper des commandes dans le terminal'), state.actions ? `${allow(state.terminal)} · les commandes dangereuses restent bloquées, les douteuses demandent ton accord` : 'Nécessite la première autorisation', state.actions && state.terminal, () => { if (state.actions) act('terminal'); }, 'terminal') : null,
           state.learnSkills != null ? toggle(withIco('learn', 'Apprendre des compétences'), `${allow(state.learnSkills)} · je garde la marche à suivre d’une longue tâche réussie`, state.learnSkills, () => act('learnskills'), 'learnskills') : null) : null),
       group('Comportement', null, null,
         toggle(withIco('sound', 'Effets sonores'), 'Des petits sons quand j’écoute ou que je réponds.', state.sound, () => act('sound'), 'sound'),
@@ -1056,8 +1064,8 @@
         state.gameMode != null ? toggle(withIco('game', 'Mode jeu'), 'Dans un jeu en plein écran, je passe sur le bord de l’écran.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
         state.notch != null ? el('div', { className: 'slot' },
           el('div', { className: 'setting' }, el('span', {}, withIco('pin', 'Où j’apparais'), el('small', { textContent: 'Près de ton curseur, ou depuis le haut de l’écran.' }))),
-          picks('Où j’apparais', [['off', 'Près du curseur'], ['drop', 'Capsule'], ...(state.notchReal ? [['spread', 'Encoche']] : [])], state.notch, (x) => act(`notch_${x}`), 'notch',
-            { off: 'Tout près de ton curseur, comme d’habitude.', spread: 'Tout dans l’encoche, qui s’élargit sur les côtés.', drop: state.notchReal ? 'Tout dans une capsule qui descend de l’encoche.' : 'Tout dans une capsule en haut de l’écran.' })) : null,
+          picks('Où j’apparais', [['fixe', 'Fixe'], ['off', 'Près du curseur'], ['drop', 'Capsule'], ...(state.notchReal ? [['spread', 'Encoche']] : [])], state.notch, (x) => act(`notch_${x}`), 'notch',
+            { fixe: 'Toujours visible là où tu le poses : glisse-le pour le déplacer, clique pour lui parler, double-clique pour écrire.', off: 'Tout près de ton curseur, il te suit.', spread: 'Tout dans l’encoche, qui s’élargit sur les côtés.', drop: state.notchReal ? 'Tout dans une capsule qui descend de l’encoche.' : 'Tout dans une capsule en haut de l’écran.' })) : null,
         state.sync ? el('div', { className: 'setting' },
           el('span', {}, withIco('sync', 'Synchroniser la mémoire'), el('small', { title: state.sync.dir, textContent: !state.sync.dir ? 'Partage les rappels et la mémoire avec ton autre ordinateur' : state.sync.error ? `Pas de synchro : ${state.sync.error}` : `Via ${state.sync.dir.split(/[\\/]/).filter(Boolean).pop()}${state.sync.at ? ` · ${new Date(state.sync.at).toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit' })}` : ''}` })),
           state.sync.dir ? [state.sync.paused ? link('Synchroniser quand même', () => act('syncallow'), { k: 'syncallow', danger: true, aria: 'Synchroniser quand même, en supprimant ces éléments sur tous les ordinateurs' }) : null,
@@ -1528,7 +1536,7 @@
         setTimeout(() => window.__panel({ kind: 'state', state: s }), 120);
       }
       // General's switches and the voice mode, so the presets and Voix can be tried here.
-      const flip = { actions: 'actions', skipallow: 'skipAllow', learnskills: 'learnSkills', sound: 'sound', gamemode: 'gameMode' }[id];
+      const flip = { actions: 'actions', skipallow: 'skipAllow', learnskills: 'learnSkills', terminal: 'terminal', sound: 'sound', gamemode: 'gameMode' }[id];
       if (flip) { s[flip] = !s[flip]; setTimeout(() => window.__panel({ kind: 'state', state: s }), 60); }
       if (id.startsWith('voicemode_')) { s.voiceMode = id.slice(10); setTimeout(() => window.__panel({ kind: 'state', state: s }), 60); }
       if (id === 'lite') { s.lite = !s.lite; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }

@@ -927,6 +927,7 @@ pub fn act(arg: &str) -> ! {
     let Some(steps) = plan.get("steps").and_then(Value::as_array).cloned() else { crate::fail("bad plan") };
     let target = plan.get("window").and_then(Value::as_i64).map(|id| format!("window:{id}")).or_else(|| s_str(&plan, "app").map(|a| format!("app:{a}"))).unwrap_or("front".into());
     let Some(w) = resolve(&target) else { crate::fail("No matching window is open.") };
+    crate::logic::TERMINAL_OK.store(plan.get("terminal").and_then(Value::as_bool) == Some(true), std::sync::atomic::Ordering::Relaxed);
     if let Some(name) = hands_off(&w.exe) {
         crate::fail(&format!("Blocked for safety: I can point at things in {name}, but I never type or click in it. Show the user where to click instead."));
     }

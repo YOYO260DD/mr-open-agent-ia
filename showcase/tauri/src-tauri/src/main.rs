@@ -19,7 +19,6 @@ use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::Mutex;
-use std::time::Instant;
 use std::{thread, time::Duration};
 
 use serde_json::{json, Value};
@@ -37,8 +36,6 @@ static SIDEKICK_OVERLAY: Mutex<Option<String>> = Mutex::new(None);
 static ONBOARDING: AtomicBool = AtomicBool::new(false);
 const ONBOARDING_LABEL: &str = "onboarding";
 const PANEL_LABEL: &str = "panel";
-/// When the panel last hid because it lost focus: a click on the icon that caused it mustn't reopen it.
-static PANEL_BLURRED: Mutex<Option<Instant>> = Mutex::new(None);
 /// Counts opens, so a close that's still playing its animation can tell it was opened again and stay up.
 static PANEL_GEN: AtomicUsize = AtomicUsize::new(0);
 /// The close animation is playing (the window is still on screen, but on its way out).
@@ -86,6 +83,9 @@ static INK_WAIT: AtomicBool = AtomicBool::new(false);
 static WRITE_CHORD: AtomicU8 = AtomicU8::new(0);
 /// The cursor is over something clickable in an overlay (a card, its buttons): a click there is on Jarvis, not the app below.
 pub(crate) static OVERLAY_HOT: AtomicBool = AtomicBool::new(false);
+/// "Fixe" placement (the sidecar's notch: 'fixe'): the sidekick stays on the main screen where it was put and never
+/// moves to the screen the cursor is on.
+static FIXED: AtomicBool = AtomicBool::new(false);
 
 fn is_overlay(label: &str) -> bool {
     label.starts_with("overlay-")
@@ -101,7 +101,7 @@ fn to_overlays(app: &AppHandle, msg: &Value) {
     if let Some([x, y, w, h]) = point_target(msg) {
         // A drawing: go to the screen the marked thing is on, even if the cursor is elsewhere.
         move_sidekick_to(app, x + w / 2.0, y + h / 2.0);
-    } else if starts_interaction(msg) {
+    } else if starts_interaction(msg) && !FIXED.load(Ordering::Relaxed) {
         follow_cursor(app);
     }
     if shows_answer(msg) {
@@ -747,10 +747,6 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
             return;
         }
     }
-    // The click that took focus away (and so hid it) is the same one asking to toggle: leave it closed.
-    if toggle && PANEL_BLURRED.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(400)) {
-        return;
-    }
     let w = match existing {
         Some(w) => w,
         None => {
@@ -775,13 +771,7 @@ fn show_panel(app: &AppHandle, rect: Option<tauri::Rect>, toggle: bool) {
                 Ok(w) => {
                     #[cfg(target_os = "macos")]
                     over_fullscreen(&w);
-                    let app2 = app.clone();
-                    w.on_window_event(move |e| {
-                        if let tauri::WindowEvent::Focused(false) = e {
-                            *PANEL_BLURRED.lock().unwrap() = Some(Instant::now());
-                            hide_panel(&app2, "blur");
-                        }
-                    });
+                    // No hiding on blur: the panel stays open until its close button, Esc or the tray icon.
                     w
                 }
                 Err(e) => {
@@ -1833,6 +1823,21 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
         // Live mode (a Gemini Live call, switched on by voice_config's live): live_capture streams the open call's mic
         // (echo-cancelled 16 kHz PCM, back as live_pcm). macOS helper only.
         Some("live_capture") => to_voice(app, &json!({ "cmd": "live_capture", "on": msg.get("on").and_then(Value::as_bool) == Some(true) })),
+        // "Fixe" placement on (to the main screen, and stay there) or off (follow the cursor's screen again).
+        Some("fixed") => {
+            let on = msg.get("on").and_then(Value::as_bool) == Some(true);
+            FIXED.store(on, Ordering::Relaxed);
+            if let (true, Ok(Some(p))) = (on, app.primary_monitor()) {
+                #[cfg(target_os = "macos")]
+                let (x, y) = {
+                    let o = p.position().to_logical::<f64>(p.scale_factor());
+                    (o.x + 1.0, o.y + 1.0)
+                };
+                #[cfg(not(target_os = "macos"))]
+                let (x, y) = (p.position().x as f64 + 1.0, p.position().y as f64 + 1.0);
+                move_sidekick_to(app, x, y);
+            }
+        }
         // `jarvis --talk` (Linux): start a take, or send the one under way.
         Some("talk_toggle") => to_voice(app, &json!({ "cmd": "toggle" })),
         // Jarvis is answering or speaking: the wake word waits, so it can't wake itself.
@@ -1864,7 +1869,7 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
                 // The language takes are recognised in ("auto": the Mac's own language list). macOS helper only.
                 let lang = msg.get("lang").and_then(Value::as_str).unwrap_or("auto");
                 to_voice(app, &json!({ "cmd": "lang", "id": lang }));
-                // Live mode: the chord's tap opens or hangs up a Gemini Live call (macOS helper only).
+                // Live mode: the chord's tap opens or hangs up a Live call (macOS and Windows helpers).
                 let live = msg.get("live").and_then(Value::as_bool) == Some(true);
                 to_voice(app, &json!({ "cmd": "live_mode", "on": live }));
             } else {

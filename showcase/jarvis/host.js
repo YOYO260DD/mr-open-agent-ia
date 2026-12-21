@@ -512,6 +512,8 @@
     const q = held.q; clearTimeout(held.t); held = null;
     dispatchEvent(new Event('resize')); // the screen's scale may differ even when its size doesn't
     for (const m of q) window.__jarvisHost(m);
+    const a = getAgent();
+    if (a?.fixed && !a.visible) a.show(); // "fixe": back at its spot after the move
   };
   window.__jarvisMoved = () => {
     dropAutoListen();
@@ -558,6 +560,7 @@
       return;
     }
     if (m.kind === 'greet') { getAgent().act('wave'); return; }
+    if (m.kind === 'fixed') { getAgent().fix(m.on ? m.pos ?? {} : null); return; }
     if (m.kind === 'intro') { if (capR()) N().say(m.text); else getAgent().intro(m.x, m.text); return; }
     if (m.kind === 'esc') { onEsc(); return; }
     if (m.kind === 'summon') {
@@ -603,8 +606,17 @@
     if (Jarvis.panel?.isOpen) Jarvis.panel.close();
     endTalk(); listen?.close(); listen = null;
     Jarvis.notch?.close();
-    if (a.visible) a.hide();
+    if (a.visible && !a.fixed) a.hide(); // "fixe": it stays on screen
   }
+  // "Fixe": a click on it talks (as the talk shortcut: hands-free, a pause or another click sends), a double-click
+  // opens the type bar, a drag moves it (agent.js saves where it was dropped).
+  let tapTimer = 0;
+  Jarvis.onTap = () => {
+    if (!getAgent()?.fixed) return;
+    if (tapTimer) { clearTimeout(tapTimer); tapTimer = 0; send({ type: 'bubble_double' }); return; }
+    tapTimer = setTimeout(() => { tapTimer = 0; send({ type: 'bubble_tap' }); }, 280);
+  };
+  Jarvis.onFixedMove = (x, y) => send({ type: 'fixed_pos', x, y });
   let escUp = null;
   setInterval(() => {
     const on = up();

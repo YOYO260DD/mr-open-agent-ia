@@ -15,10 +15,17 @@ const ERRORS = {
   network: "I couldn't reach Gemini Live. Check the internet, or switch to Classic.",
   dropped: 'The Live call dropped. Switch to Classic to keep talking?',
   mic: "I can't use the microphone for the Live call. Switch to Classic?",
+  // OpenAI Realtime (realtime.mjs). Key and quota end the call and go back to Local on their own (FALLBACK).
+  rt_key: 'Ta clé OpenAI Realtime ne marche pas. Je repasse en mode Local ; change la clé sur la page Voix.',
+  rt_quota: 'Ton compte OpenAI a atteint sa limite de dépenses. Je repasse en mode Local pour continuer à parler.',
+  rt_network: "Je n'arrive pas à joindre OpenAI Realtime. Vérifie Internet, ou passe en mode Local.",
+  rt_dropped: "L'appel OpenAI Realtime a coupé. Passer en mode Local pour continuer ?",
   mic_permission: "macOS isn't letting me use the microphone for the Live call. Turn on Jarvis in the Privacy settings I just opened, or switch to Classic.",
 };
 export const liveErrorText = (reason) => ERRORS[reason] ?? ERRORS.dropped;
 export const SWITCH_TO_CLASSIC = 'Switch to Classic';
+// Reasons that switch to Classic without asking: retrying would fail the same way (bad key, spending limit hit).
+export const FALLBACK = new Set(['rt_key', 'rt_quota']);
 // ponytail: how long held draw marks wait for her voice before drawing anyway (a walkthrough step waiting for a click
 // gets no voice until after it). A guess: needs a calibration pass on a real call, with a real mic and speakers.
 export const DRAW_HOLD_MS = 5000;
@@ -29,6 +36,10 @@ export const CUT_IN = { rms: 0.04, holdMs: 150 };
 // After a hang-up the wake word waits until her voice sent so far has had time to play, plus this long, so her goodbye
 // ("Very good, Jarvis signing off") can't open a new call.
 export const WAKE_SETTLE_MS = 1000;
+// shortcut: Windows has no echo cancellation on the call's mic, so while her voice plays (plus hangMs) quieter frames go
+// out as silence and only a louder voice (his, close to the mic) gets through to cut in. Half-duplex-ish: speakers loud
+// enough to pass rms still cut her off. Upgrade to WASAPI's communications capture (system AEC) if that bites.
+export const ECHO_GATE = { rms: 0.08, hangMs: 300 };
 // A hung-up call gets a memory pass only when he said at least this many characters in it.
 export const MIN_LEARN_CHARS = 20;
 
@@ -49,7 +60,7 @@ const frameLevel = (data) => {
  * the tools and what they returned), for the memory pass Classic runs when a conversation ends; only when he said
  * enough (MIN_LEARN_CHARS), and never when the app quits.
  */
-export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, now = Date.now }) {
+export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, echoGate = null, now = Date.now }) {
   let brain = null, call = 0, capturing = false, opening = false;
   let ready = false, pending = []; // ready: the call is up; pending: crops waiting for it
   let turn = null; // her reply on screen: { shown, speech }
@@ -197,6 +208,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
 
   async function fail(reason, message) {
     if (brain) { hangUp(reason); log('live_error', { reason, message: String(message ?? '').slice(0, 200) }); }
+    if (FALLBACK.has(reason)) { toClassic(); await ask({ placeholder: liveErrorText(reason), choices: ['OK'] }); return; }
     const yes = await ask({ placeholder: liveErrorText(reason), choices: [SWITCH_TO_CLASSIC, 'Not now'] });
     if (yes) toClassic();
   }
@@ -231,8 +243,9 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     fail,
     pcm(data) {
       if (!brain) return;
+      let { rms, ms } = frameLevel(data);
+      if (echoGate && rms < echoGate.rms && now() < playEnd + echoGate.hangMs) { data = Buffer.alloc(Buffer.byteLength(data, 'base64')).toString('base64'); rms = 0; }
       brain.pushAudio(data);
-      const { rms, ms } = frameLevel(data);
       stats.ms += ms; stats.sq += rms * rms * ms; stats.peak = Math.max(stats.peak, rms);
       if (!speechId) { loudMs = 0; return; }
       loudMs = rms >= cutIn.rms ? loudMs + ms : 0;

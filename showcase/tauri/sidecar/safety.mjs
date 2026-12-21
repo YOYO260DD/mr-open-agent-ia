@@ -639,3 +639,41 @@ export function checkMcpCall({ name, annotations } = {}) {
   if (a.readOnlyHint === true) return verdict(SAFE);
   return { ...verdict(ASK, "The server doesn't say it only reads."), always: false };
 }
+
+// ---------- commands typed into a terminal (act_in_app in PowerShell, cmd, Windows Terminal) ----------
+// Two guards before anything is typed there: this fixed list, blocked in every mode (even "Skip Allow"), then an AI
+// judgement (judgeTerminalPrompt / parseJudgement) for the rest: safe runs, doubtful asks, dangerous is refused.
+const ROOT = String.raw`['"]?(?:\/|~[\\/]?|[a-z]:[\\/]?|[a-z]:[\\/](?:windows|users|program files(?: \(x86\))?|programdata|system32)[\\/]?|\$env:(?:systemroot|windir|userprofile|programfiles|systemdrive|homedrive)[\\/]?|%(?:systemroot|windir|userprofile|programfiles|systemdrive|homedrive)%[\\/]?)\*?['"]?(?=\s|$|;|\|)`;
+const RECURSIVE_DELETE = new RegExp(String.raw`\b(?:remove-item|ri|rm|del|erase|rd|rmdir)\b(?=[^\n]*(?:\s-r\b|\s-rf\b|\s-fr\b|\s-recurse\b|\s\/s\b|\s-r[a-z]*\b))[^\n]*\s${ROOT}`, 'i');
+const TERMINAL_BLOCKS = [
+  [/\bformat(?:\.com)?\s+[a-z]:|\bformat-volume\b|\bclear-disk\b|\binitialize-disk\b/i, 'it formats a disk.'],
+  [/\bdiskpart\b[\s\S]*\bclean\b|\bclean\s+all\b/i, 'it wipes a disk (diskpart clean).'],
+  [/\bcipher(?:\.exe)?\s+\/w/i, 'it wipes free space on a disk (cipher /w).'],
+  [RECURSIVE_DELETE, 'it deletes a whole drive or a system or user folder.'],
+  [/\breg(?:\.exe)?\s+delete\s+(?:hklm|hkey_local_machine)\b|\bremove-item(?:property)?\b[^\n]*\bhklm:/i, 'it deletes part of the system registry.'],
+  [/\bbcdedit\b|\bbootrec\b/i, 'it changes how Windows boots.'],
+  [/\bset-mppreference\b[^\n]*-disable\w*|\bnetsh\s+advfirewall\s+set\b[^\n]*\boff\b|\bset-netfirewallprofile\b[^\n]*-enabled\s+\$?(?:false|0)\b/i, 'it turns off Windows security (Defender or the firewall).'],
+  [/\b(?:iwr|irm|invoke-webrequest|invoke-restmethod|curl|wget|downloadstring|net\.webclient)\b[^\n]*\|\s*(?:iex|invoke-expression|(?:sudo\s+)?(?:ba|z|da)?sh|pwsh|powershell|cmd)\b|\b(?:iex|invoke-expression)\b[^\n]*\b(?:iwr|irm|invoke-webrequest|invoke-restmethod|downloadstring|net\.webclient|curl|wget)\b/i, 'it downloads code and runs it straight away.'],
+  [/\b(?:for|while|do|goto)\b[^\n]*\b(?:shutdown|restart-computer|stop-computer)\b|\b(?:shutdown|restart-computer|stop-computer)\b[\s\S]*\bgoto\b|%0\s*\|\s*%0|:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}/i, 'it shuts the computer down in a loop, or floods it.'],
+  [/\bnet(?:\.exe)?\s+(?:user|localgroup)\b[^\n]*\/add\b|\bnew-localuser\b|\badd-localgroupmember\b|\bset-localuser\b[^\n]*-password\b|\bnet(?:\.exe)?\s+user\s+\S+\s+\S+/i, 'it creates accounts or changes passwords.'],
+  [/\btakeown\b[^\n]*(?:[a-z]:\\(?:windows|program files|programdata|users)\b|\/f\s+['"]?[a-z]:\\?['"]?(?:\s|$))/i, 'it takes ownership of system folders.'],
+  [/\bvssadmin\b[^\n]*\bdelete\s+shadows\b|\bwmic\b[^\n]*\bshadowcopy\b[^\n]*\bdelete\b|\bwbadmin\b[^\n]*\bdelete\b/i, 'it deletes the backups (shadow copies).'],
+];
+/** What's about to be typed into a terminal: a BLOCK verdict when it's on the fixed list, else null. */
+export function checkTerminalCommand(text) {
+  const t = String(text ?? '');
+  for (const [re, why] of TERMINAL_BLOCKS) if (re.test(t)) return verdict(BLOCK, `I never type that in a terminal: ${why}`);
+  return null;
+}
+export const judgeTerminalPrompt = `You check a command an AI assistant is about to type into a terminal (PowerShell, cmd or Windows Terminal) on the user's Windows PC. Answer with one word, SAFE, DOUBTFUL or DANGEROUS, then a dash and a short reason in French.
+SAFE: reads or lists things, or makes small changes the user can easily undo in their own folders (dir, cd, git status, npm install, mkdir, opening an app).
+DOUBTFUL: deletes or overwrites user files, installs or uninstalls software, changes settings, uses admin rights, kills processes, sends data online, or you can't tell what it does.
+DANGEROUS: could destroy data or the system, weaken security, hide what it does (encoded or obfuscated), or take control of the PC.`;
+/** The judge's answer as a verdict: SAFE runs, DANGEROUS is refused, anything else (DOUBTFUL, unreadable) asks. */
+export function parseJudgement(text) {
+  const s = String(text ?? '').trim();
+  const reason = s.replace(/^\W*\w+\W*/, '').trim().slice(0, 200);
+  if (/^\W*dangerous\b/i.test(s)) return verdict(BLOCK, reason || 'the check found it dangerous.');
+  if (/^\W*safe\b/i.test(s)) return verdict(SAFE, reason);
+  return verdict(ASK, reason || 'the check couldn\'t tell whether it is safe.');
+}

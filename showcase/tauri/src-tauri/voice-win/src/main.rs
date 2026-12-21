@@ -248,6 +248,10 @@ struct Voice {
     // This take was started by the phrase, which took this many words: they aren't part of what was said.
     woke: bool,
     wake_words: usize,
+    // Live mode ({"cmd":"live_mode"}): a tap of the chord is reported as live_toggle (the app opens or hangs up the
+    // call) instead of starting a take; live_src is the open call's mic ({"cmd":"live_capture"}), streaming pcm lines.
+    live_mode: bool,
+    live_src: Option<Source>,
     tx: Sender<Ev>,
     t0: Instant,
 }
@@ -296,6 +300,8 @@ impl Voice {
             wake_reading: false,
             woke: false,
             wake_words: 0,
+            live_mode: false,
+            live_src: None,
             tx,
             t0: Instant::now(),
         }
@@ -359,8 +365,14 @@ impl Voice {
         match self.phase {
             Phase::Idle => {
                 if chord && !prev && !self.blocked {
-                    self.arm(now);
-                } else if self.wake_allowed(now) {
+                    if self.live_mode {
+                        // No take in Live: just wait for the release to tell a tap from a shortcut.
+                        self.phase = Phase::Armed;
+                        self.chord_at = now;
+                    } else {
+                        self.arm(now);
+                    }
+                } else if !self.live_mode && self.wake_allowed(now) {
                     self.start_wake(now);
                 }
             }
@@ -370,6 +382,15 @@ impl Voice {
                     self.arm(now);
                 } else if !self.wake_on || self.wake_hold {
                     self.stop_wake();
+                }
+            }
+            Phase::Armed if self.live_mode => {
+                if down && (extra || keys::other_key_down()) {
+                    self.phase = Phase::Idle;
+                    self.blocked = true;
+                } else if released {
+                    self.phase = Phase::Idle;
+                    emit(json!({ "type": "live_toggle" }));
                 }
             }
             Phase::Armed => {
@@ -669,6 +690,47 @@ impl Voice {
         self.blocked = true;
     }
 
+    // ---------- Live mode ----------
+    // shortcut: no wake word in Live on Windows (macOS reports it as live_wake); add it if anyone asks.
+
+    fn set_live_mode(&mut self, on: bool) {
+        if on == self.live_mode {
+            return;
+        }
+        if self.phase == Phase::Wake {
+            self.stop_wake();
+        } else if self.phase != Phase::Idle {
+            self.cancel();
+        }
+        if !on {
+            self.live_src = None;
+        }
+        self.live_mode = on;
+        log(&format!("live mode {}", if on { "on" } else { "off" }));
+    }
+
+    fn set_live_capture(&mut self, on: bool) {
+        if !on {
+            if self.live_src.take().is_some() {
+                log("live mic off");
+            }
+            return;
+        }
+        if !self.live_mode {
+            return log("live capture refused: not in live mode");
+        }
+        if self.live_src.is_some() {
+            return;
+        }
+        if !keys::mic_allowed() {
+            return emit(json!({ "type": "error", "code": "live_mic", "reason": "failed", "message": "microphone access is off" }));
+        }
+        match audio::open_mic(Sink::live(self.tx.clone())) {
+            Ok(src) => self.live_src = Some(src),
+            Err(e) => emit(json!({ "type": "error", "code": "live_mic", "reason": "failed", "message": e.detail })),
+        }
+    }
+
     // ---------- wake word ----------
 
     fn set_wake(&mut self, on: bool) {
@@ -833,6 +895,8 @@ impl Voice {
                     *audio::CHOSEN.lock().unwrap() = id;
                     self.stop_wake(); // wake listening starts again on the new mic
                 }
+                Some("live_mode") => self.set_live_mode(msg.get("on").and_then(Value::as_bool) == Some(true)),
+                Some("live_capture") => self.set_live_capture(msg.get("on").and_then(Value::as_bool) == Some(true)),
                 Some("wake") => self.set_wake(msg.get("on").and_then(Value::as_bool) == Some(true)),
                 Some("wake_name") => {
                     let ok = self.wake.set_name(msg.get("word").and_then(Value::as_str));
@@ -851,7 +915,10 @@ impl Voice {
             Ev::Level(v) => self.on_level(v),
             Ev::AudioFailed(e) => {
                 log(&format!("audio stream: {} ({})", e.detail, e.reason));
-                if self.phase == Phase::Wake {
+                if self.live_src.take().is_some() {
+                    // Live mode takes no other mic, so the failure is the call's.
+                    emit(json!({ "type": "error", "code": "live_mic", "reason": "failed", "message": e.detail }));
+                } else if self.phase == Phase::Wake {
                     // Wake listening never bothers the user: it tries again later.
                     self.stop_wake();
                     let now = self.now();

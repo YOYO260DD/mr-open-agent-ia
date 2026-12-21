@@ -23,3 +23,6 @@ export function setLiveVoice(config, voice, voices) {
   config.liveVoice = voice;
   return true;
 }
+
+// Who runs a Live call: 'gemini' (Gemini Live) or 'openai' (OpenAI Realtime).
+export const liveProviderOf = (config) => (config?.liveProvider === 'openai' ? 'openai' : 'gemini');

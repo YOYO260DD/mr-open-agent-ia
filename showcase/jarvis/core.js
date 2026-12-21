@@ -619,6 +619,7 @@
       m.dragging = false;
       if (Math.hypot(e.clientX - x, e.clientY - y) < 6 && performance.now() - t < 320) {
         c.face?.set('happy', 1.6); c.boop?.(e.clientX, e.clientY); m.mode = 'rest'; m.rest = 1.4;
+        R.onTap?.(c); // a plain click on it (not a drag): host.js talks or opens the type bar when it's fixed
       } else if (m.speed > 220) m.flung = true;
       else { m.mode = 'rest'; m.rest = 1; }
     };

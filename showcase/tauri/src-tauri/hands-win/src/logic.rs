@@ -113,10 +113,18 @@ pub fn app_matches(app: &str, exe: &str, want: &str) -> bool {
     [app.to_lowercase(), exe.to_lowercase()].iter().any(|a| !a.is_empty() && (a == w || a.contains(w) || w.contains(a.as_str())))
 }
 
+/// Set by an act plan's "terminal": true (the sidecar's terminal guard passed), for that act only.
+pub static TERMINAL_OK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Apps Sidekick may point at but never type or click in (by program file name): typing into a terminal would run
 /// commands past every check, and the others hold passwords or security settings.
 pub fn hands_off(exe: &str) -> Option<&'static str> {
-    Some(match exe.to_lowercase().as_str() {
+    let exe = exe.to_lowercase();
+    // The sidecar checked what this act types (its fixed blocklist and an AI review): the shells are allowed then.
+    if TERMINAL_OK.load(std::sync::atomic::Ordering::Relaxed) && matches!(exe.as_str(), "cmd" | "powershell" | "pwsh" | "windowsterminal" | "openconsole" | "conhost") {
+        return None;
+    }
+    Some(match exe.as_str() {
         "cmd" => "Command Prompt",
         "powershell" | "powershell_ise" | "pwsh" => "PowerShell",
         "windowsterminal" | "openconsole" => "Windows Terminal",
@@ -813,6 +821,12 @@ pub fn self_test() -> Vec<(&'static str, bool)> {
         ("unknown keys fail", parse_combo("cmd+banana").is_none() && parse_combo("").is_none()),
         ("terminals and password apps are hands-off", hands_off("cmd") == Some("Command Prompt") && hands_off("WindowsTerminal").is_some() && hands_off("KeePassXC").is_some()),
         ("everyday apps aren't", hands_off("notepad").is_none() && hands_off("msedge").is_none()),
+        ("a checked terminal act allows the shells only", {
+            TERMINAL_OK.store(true, std::sync::atomic::Ordering::Relaxed);
+            let ok = hands_off("cmd").is_none() && hands_off("pwsh").is_none() && hands_off("WindowsTerminal").is_none() && hands_off("regedit").is_some() && hands_off("KeePassXC").is_some();
+            TERMINAL_OK.store(false, std::sync::atomic::Ordering::Relaxed);
+            ok
+        }),
         ("a guess a few pixels off fits the square", fit_box(&img, 100, 60, Rect::new(25.0, 5.0, 20.0, 20.0), 0) == Some(Rect::new(30.0, 10.0, 20.0, 20.0))),
         ("a loose guess round a small dot fits the dot", fit_box(&img, 100, 60, Rect::new(63.0, 33.0, 20.0, 20.0), 0) == Some(Rect::new(70.0, 40.0, 6.0, 6.0))),
         ("a guess on empty space fits nothing", fit_box(&canvas(100, 60, &[Rect::new(2.0, 2.0, 4.0, 4.0)]), 100, 60, Rect::new(60.0, 30.0, 20.0, 20.0), 0).is_none()),

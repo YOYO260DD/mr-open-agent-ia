@@ -8,7 +8,7 @@ import { CONFIG_PATH, DATA_DIR, JARVIS_DIR } from './datadir.mjs';
 import { Agent } from '@kenkaiiii/gg-agent';
 import { ClaudeCodeAgent, claudeCodeInstaller, closeSpare } from './claudecode.mjs';
 import { codexModels, probeCodex, resolveCodex } from './codex.mjs';
-import { SAFE, checkDrawAction, checkLink, checkMcpCall, checkOpen, checkRead, checkWrite, isYes, toolLog } from './safety.mjs';
+import { SAFE, checkDrawAction, checkLink, checkMcpCall, checkOpen, checkRead, checkWrite, isYes, judgeTerminalPrompt, parseJudgement, toolLog } from './safety.mjs';
 import { agentsRoot, createAgents, holdAfterLaunch, newsDesk, wantsAgent } from './agents.mjs';
 import { agentEvents, stallWatch } from './agentstream.mjs';
 import { CATALOG_PROVIDERS, createCatalogs } from './catalogs.mjs';
@@ -34,8 +34,9 @@ import { briefNote } from './brief.mjs';
 import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, parseDistractions, startBlock } from './focus.mjs';
 import { saveCardImage } from './cardimage.mjs';
 import { cleanWakeName, wakeName } from './wakename.mjs';
-import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE_MODE, liveVoiceOf, setLiveVoice, setVoiceMode, voiceModeOf } from './voicemode.mjs';
-import { cancelHighlightOpen, createLiveCall, lookAtArea, openForHighlight } from './livecall.mjs';
+import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE_MODE, liveProviderOf, liveVoiceOf, setLiveVoice, setVoiceMode, voiceModeOf } from './voicemode.mjs';
+import { DEFAULT_REALTIME_MODEL, REALTIME_MODELS } from './realtime.mjs';
+import { cancelHighlightOpen, createLiveCall, ECHO_GATE, lookAtArea, openForHighlight } from './livecall.mjs';
 import { listenThenAsk } from './areaask.mjs';
 import { KEY_NAME as SYNC_KEY, MIN_PASSPHRASE, checkFolder, folderReady, merge as syncMerge, newDevice, prepareFolder, readRemotes, suggestFolders, tooMuchGone, writeOwn } from './sync.mjs';
 import { EMOTES, EchoFilter, ReplyStream, ThoughtFilter } from './reply.mjs';
@@ -138,11 +139,13 @@ const DEFAULTS = {
   backups: false, // the master switch for backup models when one is at its limit or unavailable
   fallbacks: ['', ''], // backup models, in order, for when the default hits its usage limit (limits.mjs)
   efforts: { default: 'low' }, // how hard each model slot thinks: default, each heavy job, backup1, backup2 ('' = automatic, 'off', or a level)
-  notch: 'off', // where I appear: 'off' (beside the cursor, default), 'drop' (the capsule) or 'spread' (a Mac's notch; see notchMode)
+  notch: 'fixe', // where I appear: 'fixe' (always on screen where it was dragged, config.fixedPos; default), 'off' (beside the cursor), 'drop' (the capsule) or 'spread' (a Mac's notch; see notchMode)
   onboarded: false, onboardStep: 0, filesAsked: false, keys: DEFAULT_KEYS, muteWhileTalking: true, autoListen: false, listenEvery: false, listenSecs: 8, lite: false, wakeWord: false, setupVersion: 0, size: 'default', look: DEFAULT_LOOK, introDone: false,
   voiceMode: DEFAULT_VOICE_MODE, // how I talk: 'classic' (speech to text, the brain, text to speech) or 'live' (a Gemini Live call)
   liveVoice: null, // the Gemini Live voice (a prebuilt one); null follows the look's Gemini voice
   liveModel: DEFAULT_LIVE_MODEL, // the Gemini Live model
+  liveProvider: 'gemini', // who runs a Live call: 'gemini' (Gemini Live) or 'openai' (OpenAI Realtime)
+  realtimeModel: DEFAULT_REALTIME_MODEL, // the OpenAI Realtime model
   replies: 'text', // 'voice': spoken (with Fish Audio or Gemini) as well as shown
   speechLang: 'auto', // the language talking is recognised in (macOS): 'auto' follows the Mac's language list, or a locale like 'ar-SA'
   tts: 'fish', // which one speaks: 'fish' (Fish Audio), 'gemini' or 'voicestudio' (the VoiceStudio app on this computer)
@@ -396,7 +399,12 @@ const MAC = process.platform === 'darwin';
 let notchScreen = false;
 const notchMode = () => pickNotch({ notchScreen, pick: config.notch });
 // Tells the overlay page where I appear (and how the capsule animates).
-const notchUi = () => ui({ kind: 'notch', on: notchMode() !== 'off', style: notchMode() === 'off' ? 'spread' : notchMode() });
+const notchUi = () => {
+  const fixe = notchMode() === 'fixe';
+  send({ type: 'fixed', on: fixe }); // the shell keeps the overlay on the main screen (before the ui message, which waits for the move)
+  ui({ kind: 'fixed', on: fixe, pos: config.fixedPos ?? null });
+  ui({ kind: 'notch', on: notchMode() === 'drop' || notchMode() === 'spread', style: notchMode() === 'drop' ? 'drop' : 'spread' });
+};
 // What the model is told about the computer. "darwin" alone left it using PC habits: Cmd+End (does nothing in Mac
 // text, so lines landed at the top) and GNU flags like cat -A that macOS doesn't have. Read once; it never changes mid-run.
 const macVersion = (() => { if (!MAC) return ''; try { return execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8', timeout: 2000 }).trim(); } catch { return ''; } })();
@@ -681,6 +689,9 @@ const { tools, hands, whereNow, frontNow: frontData, frontBounds, ink, nextTurn 
   focus: HANDS_OK ? { start: (m, t) => startFocus(m, t), stop: () => stopFocus() } : null,
   firedReminders: () => firedReminders,
   allowActions: () => config.allowActions, skipAllow: () => !!config.allowActions && !!config.skipAllow, ask, openUrl, userName,
+  // Typing commands in a terminal (Général › Autorisations): on unless switched off; an AI check judges each command.
+  terminalOk: () => !!config.allowActions && config.terminal !== false,
+  judgeTerminal: async (cmd) => parseJudgement((await oneShot({ ...(await sideRoute()), system: judgeTerminalPrompt, text: cmd })).text),
   ui: (m) => { if (!liveCall.holdDraw(m)) ui(m); },
   speak: (line) => { if (liveCall.open) return liveCall.say(); if (!turnVoice) return false; turnVoice.say(line); return true; },
   onHandoff: (task) => { activity.handoff(task); panel(); },
@@ -1433,6 +1444,10 @@ const stir = desk.stir;
 const liveSystem = () => { const l = livePrompt('', { live: true }); return `${system()}\n\n${l.turn}\n${l.memory}`; };
 const liveCall = createLiveCall({
   makeBrain: async (emit) => {
+    if (liveProviderOf(config) === 'openai') {
+      const key = await realtimeKey().catch(() => null);
+      return createLiveBrain({ emit, key, provider: 'openai', model: REALTIME_MODELS.includes(config.realtimeModel) ? config.realtimeModel : DEFAULT_REALTIME_MODEL, tools, system: liveSystem, speechLang: speechLangId });
+    }
     const [key] = await voiceKey('gemini').catch(() => [null]);
     return createLiveBrain({ emit, key, model: config.liveModel || DEFAULT_LIVE_MODEL, voice: liveVoiceOf(config, geminiVoice()), tools, system: liveSystem, speechLang: speechLangId });
   },
@@ -1440,6 +1455,7 @@ const liveCall = createLiveCall({
   toClassic: () => switchVoiceMode('classic'),
   hangUpHint: () => (HOTKEYS_OK ? `tap ${talkWords()} or Esc to hang up` : ''),
   newTurn: startRequest,
+  echoGate: process.platform === 'win32' ? ECHO_GATE : null, // no echo cancellation on the Windows mic
   log: logLine,
   inkStarted: (id, seg) => ink.started(id, seg),
   // A hung-up call gets the memory pass a Classic conversation gets when it ends (logged as memory, why live_<how>).
@@ -1914,6 +1930,36 @@ async function removeVoiceKey(id = tts().id) {
   say(`${t.name} key removed.${ttsKeys[id] === 'shared' ? " I'll use the Gemini key from the Model page." : used ? ' Replies are text only.' : ''}`, 'happy');
 }
 
+// OpenAI Realtime's key (Live with OpenAI): its own, kept in the secret store (DPAPI on Windows) as openai-realtime,
+// else the OpenAI API key saved on the Model page. Never in config or the log (config only says one was saved).
+const RT_SECRET = 'openai-realtime';
+const rtShared = () => apiKeyStorageKeys('openai').some((k) => storedKeys.has(k));
+const rtKeyKind = () => (config.openaiRealtimeKeySaved ? 'own' : rtShared() ? 'shared' : false);
+async function realtimeKey() {
+  const own = config.openaiRealtimeKeySaved ? await secrets.get(RT_SECRET) : null;
+  if (own) return own;
+  return auth.resolveApiKey('openai').then((c) => c?.accessToken || null).catch(() => null);
+}
+async function realtimeKeyLogin(given) {
+  const key = String(given ?? '').trim();
+  if (!/^[\x21-\x7e]{8,512}$/.test(key)) return panelNote('Ça ne ressemble pas à une clé OpenAI. Recopie-la depuis platform.openai.com.', true);
+  const r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+  if (!r) return panelNote("Je n'arrive pas à joindre OpenAI. Vérifie la connexion et réessaie.", true);
+  if (r.status === 401 || r.status === 403) return panelNote("Cette clé n'a pas marché. Recopie-la depuis platform.openai.com.", true);
+  try { await secrets.set(RT_SECRET, key); } catch (e) {
+    console.error('realtime key save', e.message);
+    const p = problem('key', e, { store: KEY_STORE });
+    return panelNote(p.text, true, p);
+  }
+  config.openaiRealtimeKeySaved = true; config.liveProvider = 'openai'; saveConfig(); menu();
+  panelNote('Clé OpenAI Realtime enregistrée.');
+}
+async function removeRealtimeKey() {
+  try { await secrets.delete(RT_SECRET); } catch { return panelNote("Je n'ai pas pu retirer la clé. Réessaie dans un instant.", true); }
+  config.openaiRealtimeKeySaved = false; saveConfig(); menu();
+  panelNote(rtShared() ? 'Clé retirée. J’utiliserai la clé OpenAI de la page Modèles.' : 'Clé OpenAI Realtime retirée.');
+}
+
 // A key for Fish Audio or Gemini: checked, saved, and that service is then the one that speaks.
 // note(text, bad, problem): typed into the panel or the setup guide, so how it went shows there too, next to the field.
 const KEY_STORE = MAC ? 'Keychain' : LINUX ? 'keyring' : '';
@@ -2331,7 +2377,7 @@ function panelState() {
     facts: listFacts().slice().reverse().map((f) => ({ id: f.id, text: f.text })),
     jobs: listJobs().map(jobRow),
     connections: mcp.status(),
-    skills: listSkills().map((k) => ({ slug: k.slug, name: k.name, description: k.description, readonly: !!k.readonly })), learnSkills: config.learnSkills !== false,
+    skills: listSkills().map((k) => ({ slug: k.slug, name: k.name, description: k.description, readonly: !!k.readonly })), learnSkills: config.learnSkills !== false, terminal: config.terminal !== false,
     commitments: openCommitments().map((c) => ({ id: c.id, text: c.text, due: c.due ?? null, when: c.due ? `${fmtWhen(c.due)}${c.repeat ? ` · repeats ${repeatLabel(c.repeat)}` : ''}` : '', overdue: !!(c.due && c.due < Date.now()), repeat: c.repeat ?? null })),
     look: config.look ?? DEFAULT_LOOK, looks: LOOKS.map(([id, label]) => [id, label]), name: lookName(),
     size: sizeNow(), sizes: SIZES,
@@ -2339,6 +2385,7 @@ function panelState() {
     fishModel: config.fishModel, fishModels: FISH_CHOICES, fishFree: tts().id === 'fish' && speech.on && speech.model.endsWith('-free'),
     geminiVoice: geminiVoice(), geminiVoices: GEMINI_VOICES, geminiShared: ttsKeys.gemini === 'shared',
     geminiModel: config.geminiModel, geminiModels: GEMINI_CHOICES,
+    liveProvider: liveProviderOf(config), openaiKey: !!rtKeyKind(), openaiShared: rtKeyKind() === 'shared', realtimeModel: config.realtimeModel || DEFAULT_REALTIME_MODEL, realtimeModels: REALTIME_MODELS,
     studio: tts().local ? studioState() : null,
     voice: VOICE_OK ? {
       on: !!config.voice, lang: speechLangId(), langOnline: langInfo && langInfo.id === speechLangId() ? langInfo.online : null, studioSpeak: config.studioSpeak === 'full' || config.studioSpeak === 'medium' ? config.studioSpeak : 'short', keys: HOTKEYS_OK ? talkSymbols() : null, ready: voiceReady(), mac: MAC, mute: config.muteWhileTalking !== false, autoListen: !!config.autoListen, listenEvery: !!config.listenEvery, listenSecs: listenSecs(), listenChoices: LISTEN_SECS, snoozeListen: !!config.snoozeListen, wake: WAKE_OK, wakeWord: !!config.wakeWord, wakeName: wakeName(config),
@@ -2362,7 +2409,7 @@ const speechLangId = () => (SPEECH_LANGS.includes(config.speechLang) ? config.sp
 let langInfo = null; // what the voice helper settled on for it: { id, engine, online }
 // Live mode on the Mac runs the helper even with Classic talking off: a call needs its chord and its mic, not the
 // speech model (in Live the helper has no takes; its wake word opens a call, live_wake).
-const liveTalk = () => MAC && voiceModeOf(config) === 'live';
+const liveTalk = () => (MAC || WIN) && voiceModeOf(config) === 'live';
 const voiceConfig = () => {
   send({ type: 'voice_config', enabled: VOICE_OK && (liveTalk() || (config.voice && voiceReady())), mute: config.muteWhileTalking !== false, sound: !!config.sound, wake: WAKE_OK && !!config.wakeWord, wakeName: config.wakeName || '', lang: MAC ? speechLangId() : 'auto', live: voiceModeOf(config) === 'live', ...(NEEDS_MODEL ? { model: MODEL_DIR } : {}) });
   // The native listening pill beside the cursor stays hidden while the notch capsule is where I appear.
@@ -2605,6 +2652,9 @@ async function onMenu(id, via) {
   else if (id === 'fishkey_remove') removeVoiceKey('fish');
   else if (id === 'geminikey') voiceKeyLogin({ provider: 'gemini' });
   else if (id === 'geminikey_remove') removeVoiceKey('gemini');
+  else if (id === 'openaikey_remove') removeRealtimeKey();
+  else if (/^liveprovider:(gemini|openai)$/.test(id)) { liveCall.hangUp('switch'); config.liveProvider = id.slice(13); saveConfig(); menu(); }
+  else if (id.startsWith('realtimemodel:') && REALTIME_MODELS.includes(id.slice(14))) { config.realtimeModel = id.slice(14); saveConfig(); menu(); }
   else if (id.startsWith('tts:')) setTts(id.slice(4));
   else if (id.startsWith('geminivoice:')) setGeminiVoice(id.slice(12));
   else if (id.startsWith('studiovoice:')) setStudioVoice(id.slice(12));
@@ -2643,6 +2693,7 @@ async function onMenu(id, via) {
     menu();
   }
   else if (id === 'askconnect') await typeToAsk({ value: 'Connect my ' });
+  else if (id === 'terminal') { config.terminal = config.terminal === false; saveConfig(); menu(); }
   else if (id === 'learnskills') { config.learnSkills = config.learnSkills === false; saveConfig(); if (!config.learnSkills) dropLearn(); menu(); }
   else if (id === 'morningbrief') { config.morningBrief = !config.morningBrief; saveConfig(); menu(); }
   else if (id === 'brieftodoist' && HANDS_OK) { config.briefTodoist = !config.briefTodoist; saveConfig(); menu(); }
@@ -2684,7 +2735,7 @@ async function onMenu(id, via) {
     config.lite = !config.lite; saveConfig(); agentStale = true; menu();
     say(config.lite ? 'Lite mode on. I\'ll stick to talking, your list, opening things and web search.' : 'Lite mode off. Everything\'s back on.', 'happy');
   }
-  else if (id === 'notch_off' || id === 'notch_drop' || (id === 'notch_spread' && notchScreen)) { config.notch = id.slice(6); saveConfig(); notchUi(); voiceConfig(); menu(); }
+  else if (id === 'notch_off' || id === 'notch_drop' || id === 'notch_fixe' || (id === 'notch_spread' && notchScreen)) { config.notch = id.slice(6); saveConfig(); notchUi(); voiceConfig(); menu(); }
   else if (id === 'actions') {
     config.allowActions = !config.allowActions; agents.setAllow(config.allowActions); saveConfig(); menu(); // live section picks this up
     say(config.allowActions ? 'File edits and commands are on. I promise to be careful.' : 'File edits and commands are off. Hands to myself!', config.allowActions ? 'determined' : 'happy');
@@ -2986,7 +3037,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       .catch((e) => { const p = problem('key', e, { store: KEY_STORE }); panelNote(p.text, true, p); });
   } else if (m.type === 'panel_local_add' && typeof m.label === 'string' && typeof m.baseUrl === 'string') {
     addServer({ label: m.label.slice(0, 200), baseUrl: m.baseUrl.slice(0, 500), key: typeof m.key === 'string' ? m.key.trim().slice(0, 1000) : '', images: m.images === true }).catch((e) => console.error('add server', e));
-  } else if ((m.type === 'panel_fishkey' || m.type === 'panel_geminikey') && typeof m.key === 'string') voiceKeyLogin({ provider: m.type === 'panel_geminikey' ? 'gemini' : 'fish', given: m.key.slice(0, 1000), note: panelNote }).catch((e) => console.error('voice key', e));
+  } else if (m.type === 'panel_openaikey' && typeof m.key === 'string') realtimeKeyLogin(m.key.slice(0, 1000)).catch((e) => console.error('realtime key', e?.message));
+  else if ((m.type === 'panel_fishkey' || m.type === 'panel_geminikey') && typeof m.key === 'string') voiceKeyLogin({ provider: m.type === 'panel_geminikey' ? 'gemini' : 'fish', given: m.key.slice(0, 1000), note: panelNote }).catch((e) => console.error('voice key', e));
   else if (m.type === 'answer') { pending.get(m.id)?.(m.text ?? null); pending.delete(m.id); }
   else if (m.type === 'ui_ready') {
     retired.then((notes) => { if (notes.length) { retired = Promise.resolve([]); say(`${notes.join(' ')} Do it on the Model page in ${PANEL}.`, 'concerned'); } });
@@ -3015,6 +3067,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   else if (m.type === 'live_pcm' && typeof m.data === 'string') liveCall.pcm(m.data);
   else if (m.type === 'system_sleep') liveCall.hangUp('sleep');
   else if (m.type === 'write_tap') onWriteTap();
+  // The fixed bubble: a click talks (as the talk shortcut, hands-free), a double-click opens the type bar, a drag saves where it sits.
+  else if (m.type === 'bubble_tap') { if (voiceModeOf(config) === 'live') { if (!liveCall.open) { interruptQuietly('live'); speech.stop(); } liveCall.toggle().catch((e) => console.error('live', e)); } else onCli('talk').catch((e) => console.error('talk', e)); }
+  else if (m.type === 'bubble_double') onWriteTap();
+  else if (m.type === 'fixed_pos' && Number.isFinite(m.x) && Number.isFinite(m.y)) { config.fixedPos = { x: Math.round(m.x), y: Math.round(m.y) }; saveConfig(); }
   else if (m.type === 'auto_listen') {
     // Still the latest reply, nothing running since, and still switched on: listen once, hands-free.
     if (m.turn !== autoTurn || busy || !(autoListenOn() || snoozeListenOn())) return;

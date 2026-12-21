@@ -54,11 +54,34 @@ pub struct Sink {
     channels: usize,
     mono: Vec<f32>,
     out: Vec<f32>,
+    /// A Live call's mic: samples go out as {"type":"pcm"} lines (16 kHz s16le mono, base64) instead of to buf.
+    pcm: Option<Vec<i16>>,
+}
+
+/// 40 ms of 16 kHz audio per pcm line.
+const PCM_CHUNK: usize = RATE as usize / 25;
+
+/// Standard base64 with padding (the sidecar reads it with Buffer.from(_, 'base64')).
+pub fn base64(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            s.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    s
 }
 
 impl Sink {
     pub fn new(buf: Arc<Mutex<Vec<f32>>>, tx: Sender<Ev>) -> Self {
-        Sink { buf, tx, resampler: None, channels: 1, mono: Vec::new(), out: Vec::new() }
+        Sink { buf, tx, resampler: None, channels: 1, mono: Vec::new(), out: Vec::new(), pcm: None }
+    }
+
+    /// The Live call's mic: no take buffer, no level events, pcm lines on stdout.
+    pub fn live(tx: Sender<Ev>) -> Self {
+        Sink { pcm: Some(Vec::new()), ..Sink::new(Arc::new(Mutex::new(Vec::new())), tx) }
     }
 
     fn start(&mut self, rate: u32, channels: usize) {
@@ -80,6 +103,15 @@ impl Sink {
         self.out.clear();
         if let Some(r) = self.resampler.as_mut() {
             r.push(&self.mono, &mut self.out);
+        }
+        if let Some(p) = self.pcm.as_mut() {
+            p.extend(self.out.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16));
+            if p.len() >= PCM_CHUNK {
+                let bytes: Vec<u8> = p.iter().flat_map(|s| s.to_le_bytes()).collect();
+                p.clear();
+                crate::emit(serde_json::json!({ "type": "pcm", "data": base64(&bytes) }));
+            }
+            return;
         }
         self.buf.lock().unwrap().extend_from_slice(&self.out);
         let _ = self.tx.send(Ev::Level(level));
@@ -335,6 +367,16 @@ mod tests {
         assert_eq!(whole, pieces);
         // A slow sine survives the box filter almost unchanged.
         assert!((whole[8000] - input[24_000]).abs() < 0.01);
+    }
+
+    #[test]
+    fn base64_matches_the_standard_alphabet_and_padding() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(&[1, 0, 2, 0]), "AQACAA==");
+        assert_eq!(base64(&[0xff, 0xfe, 0xfd]), "//79");
     }
 
     #[test]

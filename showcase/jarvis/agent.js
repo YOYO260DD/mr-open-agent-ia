@@ -353,7 +353,7 @@
 
     // A new request (talking, typing, summoning): come over to the cursor if it's somewhere else now.
     const comeToCursor = () => {
-      if (R.sidebar?.on) return; // game mode: it stays in its panel
+      if (R.sidebar?.on || presence.fixed) return; // game mode: it stays in its panel; "fixe": it stays where it was put
       const p = presence.ptr;
       if (!p || !visible() || pen.held || m.dragging || m.flung) return;
       if (station.byCursor && Math.hypot(p[0] - station.byCursor[0], p[1] - station.byCursor[1]) < k.R * 2.5) return;
@@ -373,6 +373,7 @@
       // Game mode (sidebar.js): at the top of the panel at the screen's edge, never beside a cursor that isn't there.
       const dock = R.sidebar?.dock?.();
       if (dock) { setStation(dock[0], dock[1]); station.atDock = true; return dock; }
+      if (presence.fixed && station.x != null) return [station.x, station.y];
       const near = besideCursor();
       if (near) { setStation(near[0], near[1], presence.ptr.slice()); station.quietUntil = now + 4; return near; }
       const [cx, cy] = presence.cursor ?? [null, null];
@@ -977,6 +978,20 @@
         setStation(x, y); m.x = x; m.y = y; m.vx = m.vy = 0; m.mode = 'rest'; m.rest = 1;
         station.moving = false; station.flee = 0; station.quietUntil = now + 1;
       },
+      // "Fixe" placement: always on screen at p ({x, y} in overlay px; null or off screen: top centre), never
+      // following the cursor or hiding when idle. fix(false) goes back to popping up beside the cursor.
+      fix: (p) => {
+        presence.fixed = !!p;
+        presence.auto = !p;
+        if (!p) return;
+        const S = bounds();
+        const [x, y] = p.x != null && spotOK(p.x, p.y) ? [p.x, p.y] : [(S.l + S.r) / 2, S.t + k.R * 2.4];
+        station.byCursor = null; fol.on = false; m.drive = null;
+        if (visible()) { api.place(x, y); return; }
+        setStation(x, y);
+        k.appear('materialize', x, y);
+      },
+      get fixed() { return !!presence.fixed; },
       setAuto: (on, idle) => { presence.auto = !!on; if (idle) presence.idle = idle; presence.lastActive = now; },
       // A request is in progress: the Sidekick stays up for the whole turn, between its thoughts, tools and replies.
       working: (on) => { presence.working = !!on; presence.lastActive = now; },
@@ -1224,6 +1239,7 @@
           // A plain click (press without moving it) isn't a move.
           if (station.held && !held && station.from && Math.hypot(m.x - station.from[0], m.y - station.from[1]) > k.R * 0.5) {
             setStation(m.x, m.y); station.quietUntil = now + 2.5; station.moving = false;
+            if (presence.fixed) R.onFixedMove?.(m.x, m.y); // saved, so it's there after a restart
           }
           station.held = held;
           // A fullscreen game pinned the cursor (host.js): leave the spot beside it or under it, clear of where it's pinned.
@@ -1238,7 +1254,7 @@
           else { fol.on = false; m.drive = null; }
           nativeStep(dt, self);
           // While drawing, stay put: the user's cursor is supposed to come over here.
-          if (!held && env.mouse && !pen.held && !station.byCursor) {
+          if (!held && env.mouse && !pen.held && !station.byCursor && !presence.fixed) {
             const cx = env.mouse.x, cy = env.mouse.y, dBody = Math.hypot(cx - m.x, cy - m.y);
             // Pointing right at it or its bubble means "I want this"; hovering around it means "you're in my way".
             const onIt = dBody < m.radius * 1.1 || (b && hitBubble(b, cx, cy));
