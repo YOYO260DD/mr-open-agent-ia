@@ -278,6 +278,8 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     },
     /** Busy: a call is open and something is going on in it (she's talking or thinking, or a tool runs). */
     busy: () => !!brain && !brain.quiet(),
+    /** A message typed while the call is open: into the call; false when there's no call to take it. */
+    typed(text) { if (!brain) return false; brain.typed(text); return true; },
     /** A background agent's news for the open call; false when there's no call to take it. */
     news(text) { if (!brain) return false; brain.news(text); return true; },
   };

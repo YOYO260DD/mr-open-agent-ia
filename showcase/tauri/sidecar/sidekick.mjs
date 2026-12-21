@@ -1456,7 +1456,8 @@ const desk = newsDesk({
 const stir = desk.stir;
 // Live mode (livecall.mjs): a tap of the talk chord opens a Gemini Live call with this same prompt and these same
 // tools; Classic never makes one. The key is the Gemini voice key (or the Model page's Gemini key).
-const liveSystem = () => { const l = livePrompt('', { live: true }); return `${system()}\n\n${l.turn}\n${l.memory}`; };
+// The short (lite) prompt: the full Classic one made Live slow to answer and wordy.
+const liveSystem = () => { const l = livePrompt('', { live: true }); return `${litePrompt() + secondBrainBlock(brain())}\n\n${l.turn}\n${l.memory}`; };
 const liveCall = createLiveCall({
   makeBrain: async (emit) => {
     if (liveProviderOf(config) === 'openai') {
@@ -1468,7 +1469,7 @@ const liveCall = createLiveCall({
   },
   ui, send, ask, anim: (name) => anim(name),
   toClassic: () => switchVoiceMode('classic'),
-  hangUpHint: () => (HOTKEYS_OK ? `tap ${talkWords()} or Esc to hang up` : ''),
+  hangUpHint: () => (HOTKEYS_OK ? `parle ou écris · ${talkWords()} ou Échap pour raccrocher` : 'parle ou écris'),
   newTurn: startRequest,
   echoGate: process.platform === 'win32' ? ECHO_GATE : null, // no echo cancellation on the Windows mic
   log: logLine,
@@ -2552,7 +2553,8 @@ async function typeToAsk({ interrupt = false, value = '' } = {}) {
   const ctl = barAsk = new AbortController();
   const text = await ask({ placeholder: 'Ask me anything…', bar: true, ...(value ? { value } : {}) }, ctl.signal);
   if (barAsk === ctl) barAsk = null;
-  if (text?.trim()) enqueue(text.trim(), { interrupt });
+  // An open Live call takes what was typed as a turn of the call; otherwise a Classic request.
+  if (text?.trim() && !liveCall.typed(text.trim())) enqueue(text.trim(), { interrupt });
 }
 function onWriteTap() {
   if (onboarding) return;

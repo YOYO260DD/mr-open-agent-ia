@@ -141,6 +141,6 @@ const setup = (tools = []) => {
   assert.match(block, /about themselves[^\n]*not already in what you know about them[^\n]*look in the second brain first[^\n]*_context\/index\.md[^\n]*before ever saying you don't know/);
   fs.mkdirSync(path.join(TMP, 'Plain'));
   assert.match(secondBrainBlock(path.join(TMP, 'Plain')), /look in the second brain first[^\n]*search_files/, 'no index: search it');
-  assert.match(LIVE_GUIDANCE, /never say you don't know something about them before looking/i, 'the call says it too');
+  assert.match(LIVE_GUIDANCE, /Ne dis jamais que tu ne sais pas quelque chose sur la personne avant de l'avoir cherché/i, 'the call says it too');
 }
 console.log('livememory ok');

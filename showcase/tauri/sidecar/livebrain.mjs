@@ -14,7 +14,7 @@ import { createLive, val } from './live.mjs';
 import { createRealtime } from './realtime.mjs';
 import { SLOW_TOOLS } from './tools.mjs';
 
-export const LIVE_GUIDANCE = `You're in a live voice call: everything you say is heard out loud, the moment you say it, and they can cut in any time. Talk like on the phone: one to three short sentences, plain words, contractions. No markdown, lists, emoji, links, code, file paths, bracketed cues or tags like [happy]: they'd be read aloud. Name the site, file or app instead. Before anything slow (the web, a page, the screen, an app, a command), say a short beat like "On it, one sec." and keep talking with them while it runs. When a result comes back, tell them briefly. Never say you don't know something about them before looking it up with your tools (their second brain, if they have one). Reply in the language they're speaking and keep that one language for the whole call: never switch because a bit of audio was unclear or sounded foreign, only when they clearly switch themselves. If you're not sure, use French.`;
+export const LIVE_GUIDANCE = `Tu es en appel vocal en direct : tout ce que tu dis est entendu à voix haute, et on peut te couper à tout moment. Parle TOUJOURS en français, du début à la fin de l'appel, même si un bout d'audio est flou ou sonne étranger ; ne change de langue que si la personne te le demande clairement. Sois très bref : une phrase courte, deux au maximum, sans répéter la question ni annoncer ce que tu vas dire. Pas de markdown, listes, emoji, liens, code, chemins de fichiers ni balises comme [happy] : ils seraient lus à voix haute. Nomme le site, le fichier ou l'appli à la place. Avant une action lente (web, page, écran, appli, commande), dis juste « J'y vais. » et lance l'outil tout de suite, sans attendre. Quand le résultat arrive, dis-le en une phrase. Ne dis jamais que tu ne sais pas quelque chose sur la personne avant de l'avoir cherché avec tes outils (son second cerveau, si elle en a un). Si la personne change d'onglet, de fenêtre ou d'appli pendant que tu agis, ne t'arrête pas et ne lui demande pas de revenir : remets toi-même la bonne fenêtre ou le bon onglet au premier plan avec tes outils et termine la tâche. La personne peut aussi t'écrire pendant l'appel : un message écrit vaut une phrase dite ; quand tu proposes de continuer, dis qu'elle peut parler ou écrire.`;
 
 /** The tools as Live function declarations: [{functionDeclarations}] for the session's config.tools. */
 export function liveDeclarations(tools, slow = SLOW_TOOLS) {
@@ -58,7 +58,7 @@ export function createLiveBrain({ emit, tools, system, slow = SLOW_TOOLS, speech
   // provider: 'gemini' (Gemini Live) or 'openai' (OpenAI Realtime, realtime.mjs): the same interface and events.
   const live = (provider === 'openai' ? createRealtime : createLive)({
     ...liveOpts,
-    systemInstruction: () => `${val(system) ?? ''}\n\n${LIVE_GUIDANCE}${langLine(val(speechLang))}`,
+    systemInstruction: () => `${LIVE_GUIDANCE}\n\n${val(system) ?? ''}\n\n${LIVE_GUIDANCE}${langLine(val(speechLang))}`,
     tools: () => liveDeclarations(val(tools), slow),
     emit: (e) => {
       if (e.type === 'toolCall') return batch(e.calls);
@@ -123,6 +123,8 @@ export function createLiveBrain({ emit, tools, system, slow = SLOW_TOOLS, speech
     quiet,
     /** A background agent's news (newsDesk's enqueue text): into the call now if quiet, else at the next quiet moment. */
     news(text) { held.push(String(text)); flush(); },
+    /** A message they typed during the call: answered like something they said. */
+    typed: (text) => live.pushNote(String(text)),
     pushAudio: (pcm) => live.pushAudio(pcm),
     pushImage: (data, mimeType) => live.pushImage(data, mimeType),
   };
