@@ -286,8 +286,31 @@ pub fn has_input() -> bool {
     false
 }
 
+/// Opens the mic on a thread of its own that holds the stream until the Source is dropped: WASAPI needs COM in
+/// multithreaded mode, and a thread another call already set to single-threaded fails with RPC_E_CHANGED_MODE.
 #[cfg(any(windows, target_os = "linux"))]
-pub fn open_mic(mut sink: Sink) -> Result<Source, MicError> {
+pub fn open_mic(sink: Sink) -> Result<Source, MicError> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop2 = stop.clone();
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || match open_stream(sink) {
+        Ok(stream) => {
+            let _ = tx.send(Ok(()));
+            while !stop2.load(Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            drop(stream);
+        }
+        Err(e) => {
+            let _ = tx.send(Err(e));
+        }
+    });
+    rx.recv().map_err(|_| MicError::new("failed", "mic thread ended"))??;
+    Ok(Source { _stream: None, stop })
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn open_stream(mut sink: Sink) -> Result<cpal::Stream, MicError> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{FromSample, SampleFormat, SizedSample, I24, U24};
 
@@ -341,7 +364,7 @@ pub fn open_mic(mut sink: Sink) -> Result<Source, MicError> {
     .map_err(open_failed)?;
     stream.play().map_err(open_failed)?;
     log("microphone on");
-    Ok(Source { _stream: Some(stream), stop: Arc::new(AtomicBool::new(false)) })
+    Ok(stream)
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
