@@ -1212,13 +1212,14 @@
         presence.ptr = !R.game && mx != null && mx >= 0 && my >= 0 && mx <= W && my <= H ? [mx, my] : null;
         if (popping) { if (presence.ptr) follow(env, dt); else { m.drive = null; fol.on = false; } }
         const onStage = stage();
-        if (presence.auto) {
+        const away = !!R.sidebar?.away; // full screen with game mode off (sidebar.js): even "fixe" leaves once it's idle
+        if (presence.auto || away) {
           const hover = env.mouse?.active && Math.hypot(env.mouse.x - m.x, env.mouse.y - m.y) < k.R * 1.5;
           // A turn in progress (#83) and a voice still talking both count: an answer moved onto the card has no bubble
           // left to keep it here, and leaving mid-sentence left nothing on screen to stop it with.
           const busyNow = b || dying.length || tool || pen.held || now < actUntil || m.dragging || m.flung || hover || k.presence === 'in' || R.panel?.working || presence.working || R.voiceOut?.playing();
           if (busyNow) presence.lastActive = now;
-          const idleFor = presence.summoned ? presence.summonIdle : presence.idle;
+          const idleFor = away ? 1.5 : presence.summoned ? presence.summonIdle : presence.idle;
           if (k.presence === 'shown' && now - presence.lastActive > idleFor) { presence.summoned = false; k.vanish(nextVariant()); }
         }
         if (!onStage) {

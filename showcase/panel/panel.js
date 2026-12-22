@@ -1068,7 +1068,7 @@
       group('Comportement', null, null,
         toggle(withIco('sound', 'Effets sonores'), 'Des petits sons quand j’écoute ou que je réponds.', state.sound, () => act('sound'), 'sound'),
         state.login ? toggle(withIco('power', 'Ouvrir à la connexion'), 'Je démarre avec ton ordinateur.', state.login.on, () => act('login'), 'login') : null,
-        state.gameMode != null ? toggle(withIco('game', 'Mode jeu'), 'Dans un jeu en plein écran, je passe sur le bord de l’écran.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
+        state.gameMode != null ? toggle(withIco('game', 'Mode jeu'), 'En plein écran, je passe sur le bord de l’écran. Désactivé : je disparais, et je reviens si tu me parles.', state.gameMode, () => act('gamemode'), 'gamemode') : null,
         state.notch != null ? el('div', { className: 'slot' },
           el('div', { className: 'setting' }, el('span', {}, withIco('pin', 'Où j’apparais'), el('small', { textContent: 'Près de ton curseur, ou depuis le haut de l’écran.' }))),
           picks('Où j’apparais', [['fixe', 'Fixe'], ['off', 'Près du curseur'], ['drop', 'Capsule'], ...(state.notchReal ? [['spread', 'Encoche']] : [])], state.notch, (x) => act(`notch_${x}`), 'notch',

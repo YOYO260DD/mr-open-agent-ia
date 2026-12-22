@@ -2195,7 +2195,7 @@ async function gameModeTick() {
   gameTicking = true;
   try {
     const enabled = HANDS_OK && config.gameSidebar !== false;
-    ui({ kind: 'front_window', rect: enabled && WIN ? await frontBounds() : null, enabled });
+    ui({ kind: 'front_window', rect: HANDS_OK && WIN ? await frontBounds() : null, enabled });
   } finally { gameTicking = false; }
 }
 if (HANDS_OK) setInterval(() => gameModeTick().catch(() => {}), WIN ? 3000 : 30_000);

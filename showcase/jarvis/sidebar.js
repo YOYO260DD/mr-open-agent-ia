@@ -3,11 +3,13 @@
 // talking works as always. When the game leaves full screen, it's back to normal.
 // macOS: Jarvis already knows when a fullscreen game is in front (fullscreen.rs sets Jarvis.game; clicks then go to
 // the game). Windows: the sidecar reports the front window's bounds every few seconds (host.js → front()).
+// Game mode switched off: no panel, and Jarvis leaves the screen while something fills it (a film, a game). It comes
+// back to answer (agent.js), then for good when full screen ends.
 (() => {
   const R = window.Jarvis;
   if (!R) return;
   const W_PANEL = 420, TOP = 230;
-  const S = { on: false, seen: 0, enabled: true, game: false };
+  const S = { on: false, seen: 0, enabled: true, game: false, away: false };
   const el = document.createElement('div');
   el.setAttribute('aria-hidden', 'true');
   Object.assign(el.style, {
@@ -20,7 +22,14 @@
   if (document.body) mount(); else addEventListener('DOMContentLoaded', mount);
   const safe = () => R.safe ?? {};
   // On while switched on and a game is in front (macOS), or the front window filled the screen twice running (Windows).
-  const update = () => set(S.enabled && (S.game || S.seen >= 2));
+  const update = () => {
+    set(S.enabled && (S.game || S.seen >= 2));
+    const away = !S.enabled && (S.game || S.seen >= 1);
+    if (away === S.away) return;
+    S.away = away;
+    const a = R.tiles?.find((t) => t.creature?.agent)?.creature.agent;
+    if (!away && a?.fixed && !a.visible) a.show(); // "fixe": back at its spot
+  };
   function set(on) {
     if (on === S.on) return;
     S.on = on;
@@ -29,6 +38,8 @@
   }
   R.sidebar = {
     get on() { return S.on; },
+    // Off the screen while idle: something fills it and game mode is switched off.
+    get away() { return S.away; },
     width: W_PANEL,
     // Where cards start, from the top of the screen: below Jarvis.
     top: TOP,
@@ -39,7 +50,7 @@
     front(m) {
       S.enabled = m.enabled !== false;
       const r = m.rect && R.ink?.toLocal ? R.ink.toLocal(m.rect) : null;
-      const full = S.enabled && !!r && r[0] <= 2 && r[1] <= 2 && r[0] + r[2] >= innerWidth - 2 && r[1] + r[3] >= innerHeight - 2;
+      const full = !!r && r[0] <= 2 && r[1] <= 2 && r[0] + r[2] >= innerWidth - 2 && r[1] + r[3] >= innerHeight - 2;
       S.seen = full ? S.seen + 1 : 0;
       update();
     },
