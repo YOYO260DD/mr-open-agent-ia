@@ -1115,16 +1115,17 @@ mod tests {
         v.on_text(v.take, "turn on the".into(), false);
         assert_eq!(v.heard_len, RATE as usize * 2);
         // More sound, but a re-read that only changes punctuation or case isn't new words.
-        v.read_len = RATE as usize * 5;
+        let secs = |s: f64| (s * RATE as f64) as usize;
+        v.read_len = secs(2.0 + STALE_ENDS - 1.0);
         v.on_text(v.take, "Turn on the.".into(), false);
         assert_eq!(v.heard_len, RATE as usize * 2);
         v.voice_at = v.now();
         v.heard_at = v.now();
         v.tick();
-        assert_eq!(v.phase, Phase::HandsFree, "3 s without new words: still listening");
-        v.read_len = RATE as usize * 7;
+        assert_eq!(v.phase, Phase::HandsFree, "just under STALE_ENDS without new words: still listening");
+        v.read_len = secs(2.0 + STALE_ENDS + 1.0);
         v.tick();
-        assert_eq!(v.phase, Phase::Finishing, "5 s of sound without new words ends it, noise or not");
+        assert_eq!(v.phase, Phase::Finishing, "more than STALE_ENDS of sound without new words ends it, noise or not");
         let _ = std::fs::remove_file(wav);
     }
 
