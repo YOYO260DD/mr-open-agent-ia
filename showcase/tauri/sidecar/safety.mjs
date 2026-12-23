@@ -58,6 +58,9 @@ function realOf(abs, depth = 0) {
   const rest = [];
   let at = abs;
   for (let i = 0; i < 64; i++) {
+    // A bare "F:" is the drive's current folder, and above it "." is this app's own: stop at the drive's root. With the
+    // drive unplugged nothing on the path exists, so there is no link to follow.
+    if (/^[a-z]:$/i.test(at)) { try { return path.join(slash(fs.realpathSync.native(at + '/')), ...rest); } catch { return abs; } }
     try {
       const st = fs.lstatSync(at);
       if (st.isSymbolicLink()) { const t = slash(fs.readlinkSync(at)); return realOf(path.join(isAbs(t) ? t : path.join(path.dirname(at), t), ...rest), depth + 1); }

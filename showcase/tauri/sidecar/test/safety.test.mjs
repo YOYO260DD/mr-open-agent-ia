@@ -138,6 +138,13 @@ console.log('safety tests: passed');
   const bad = wcases.map(([v, want], i) => (v.level === want ? null : `#${i}: ${v.level} (${v.reason}), wanted ${want}`)).filter(Boolean);
   assert.equal(bad.length, 0, `\n${bad.join('\n')}`);
   console.log('windows safety tests: passed');
+  // An allowed drive that is unplugged (or a machine without it) stays allowed, and only that folder of it.
+  const Q = { extra: ['Q:/projets'] }, on = (p, o) => checkWrite(p, WH, o).level;
+  assert.equal(on('Q:\\projets\\neuf\\a.txt', Q), SAFE, 'an allowed folder on an absent drive');
+  assert.equal(on('Q:\\autre\\a.txt', Q), BLOCK, 'the rest of that drive');
+  assert.equal(on('Q:\\projets\\..\\autre\\a.txt', Q), BLOCK, 'no way out through ..');
+  assert.equal(on('Q:\\projets\\.ssh\\id_rsa', Q), BLOCK, 'keys stay protected there');
+  assert.equal(on('Q:\\projets\\a.txt'), BLOCK, 'nothing allowed by default');
 }
 
 // Linux: the desktop's keyring and wallet, startup entries, launchers and background services.
