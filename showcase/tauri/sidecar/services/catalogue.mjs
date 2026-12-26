@@ -1,0 +1,138 @@
+// Free services Jarvis can read without any key. One line each:
+//   id: [category, what it gives, source, address, { argument: [meaning, example] }, path kept in the answer]
+// {x} in the address is the argument, encoded. A service with lat and lon also takes `lieu` (a place name).
+// The examples are what `node services/verifie.mjs` calls: a service that stops answering shows up there.
+const G = { lat: ['latitude', '48.8566'], lon: ['longitude', '2.3522'] };
+const Q = (ex, what = 'mots à chercher') => ({ q: [what, ex] });
+
+export const SERVICES = {
+  // ---- météo, air, mer
+  meteo_previsions: ['meteo', 'Météo actuelle et prévisions sur 7 jours, monde entier', 'Open-Meteo', 'https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_gusts_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset&timezone=auto', G],
+  meteo_france: ['meteo', 'Prévisions du modèle AROME/ARPEGE de Météo-France, heure par heure', 'Open-Meteo (modèle Météo-France)', 'https://api.open-meteo.com/v1/meteofrance?latitude={lat}&longitude={lon}&hourly=temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m&forecast_days=2&timezone=auto', G],
+  meteo_norvege: ['meteo', 'Prévisions de l’institut météo norvégien, monde entier', 'MET Norway', 'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat={lat}&lon={lon}', G, 'properties.timeseries'],
+  meteo_historique: ['meteo', 'Météo passée depuis 1940', 'Open-Meteo / ERA5', 'https://archive-api.open-meteo.com/v1/archive?latitude={lat}&longitude={lon}&start_date={debut}&end_date={fin}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max&timezone=auto', { ...G, debut: ['AAAA-MM-JJ', '2026-07-01'], fin: ['AAAA-MM-JJ', '2026-07-03'] }],
+  meteo_mer: ['meteo', 'Vagues, houle et température de la mer', 'Open-Meteo Marine', 'https://marine-api.open-meteo.com/v1/marine?latitude={lat}&longitude={lon}&current=wave_height,wave_period,wave_direction,sea_surface_temperature&daily=wave_height_max&timezone=auto', { lat: ['latitude', '43.2'], lon: ['longitude', '5.2'] }],
+  meteo_aeroport: ['meteo', 'Relevé METAR d’un aéroport', 'NOAA Aviation Weather', 'https://aviationweather.gov/api/data/metar?ids={code}&format=json', { code: ['code OACI', 'LFML'] }],
+  meteo_aeroport_prevision: ['meteo', 'Prévision TAF d’un aéroport', 'NOAA Aviation Weather', 'https://aviationweather.gov/api/data/taf?ids={code}&format=json', { code: ['code OACI', 'LFPG'] }],
+  meteo_astronomie: ['meteo', 'Qualité du ciel pour observer les étoiles', '7Timer', 'https://www.7timer.info/bin/api.pl?lon={lon}&lat={lat}&product=astro&output=json', G, 'dataseries'],
+  meteo_alertes_usa: ['meteo', 'Alertes météo en cours dans un État américain', 'National Weather Service', 'https://api.weather.gov/alerts/active?area={etat}', { etat: ['2 lettres', 'FL'] }, 'features'],
+  radar_pluie_images: ['meteo', 'Images du radar de pluie mondial, 2 dernières heures', 'RainViewer', 'https://api.rainviewer.com/public/weather-maps.json', {}],
+  air_qualite: ['meteo', 'Qualité de l’air et pollens', 'Open-Meteo / Copernicus', 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude={lat}&longitude={lon}&current=european_aqi,pm10,pm2_5,nitrogen_dioxide,ozone,grass_pollen,birch_pollen,olive_pollen&timezone=auto', G],
+  crue_rivieres: ['meteo', 'Débit prévu de la rivière la plus proche', 'Open-Meteo / GloFAS', 'https://flood-api.open-meteo.com/v1/flood?latitude={lat}&longitude={lon}&daily=river_discharge&forecast_days=7', G],
+  altitude: ['meteo', 'Altitude d’un point', 'Open-Meteo / Copernicus', 'https://api.open-meteo.com/v1/elevation?latitude={lat}&longitude={lon}', G],
+  soleil: ['meteo', 'Lever, coucher du soleil et crépuscules', 'sunrise-sunset.org', 'https://api.sunrise-sunset.org/json?lat={lat}&lng={lon}&formatted=0', G, 'results'],
+
+  // ---- radars et transports en direct
+  avions: ['transport', 'Avions en vol autour d’un point (rayon en milles nautiques, 250 max)', 'adsb.lol', 'https://api.adsb.lol/v2/point/{lat}/{lon}/{rayon}', { ...G, rayon: ['milles nautiques', '25'] }, 'ac'],
+  avions_opensky: ['transport', 'Avions en vol dans un rectangle', 'OpenSky Network', 'https://opensky-network.org/api/states/all?lamin={sud}&lomin={ouest}&lamax={nord}&lomax={est}', { sud: ['', '43'], ouest: ['', '5'], nord: ['', '44'], est: ['', '6'] }, 'states'],
+  avion_immatriculation: ['transport', 'Où est un avion d’après son immatriculation', 'adsb.lol', 'https://api.adsb.lol/v2/reg/{immat}', { immat: ['immatriculation', 'F-GKXS'] }, 'ac', 'vide possible'],
+  bateaux_baltique: ['transport', 'Position des navires (AIS) en mer Baltique', 'Digitraffic Finlande', 'https://meri.digitraffic.fi/api/ais/v1/locations?latitude={lat}&longitude={lon}&radius={rayon}', { lat: ['', '60.15'], lon: ['', '24.95'], rayon: ['km', '10'] }, 'features'],
+  carburants: ['transport', 'Prix des carburants des stations françaises d’une ville', 'Ministère de l’Économie', 'https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records?limit=15&where=search(ville,%22{ville}%22)&select=adresse,ville,cp,gazole_prix,gazole_maj,sp95_prix,sp98_prix,e10_prix,e85_prix,gplc_prix', { ville: ['ville', 'Marseille'] }, 'results'],
+  velos: ['transport', 'Réseaux de vélos en libre-service du monde', 'CityBikes', 'https://api.citybik.es/v2/networks?fields=id,name,location', {}, 'networks'],
+  velos_stations: ['transport', 'Vélos disponibles dans un réseau', 'CityBikes', 'https://api.citybik.es/v2/networks/{reseau}?fields=name,stations', { reseau: ['identifiant donné par velos', 'velib'] }, 'network.stations'],
+  trains_suisse: ['transport', 'Horaires de train, Suisse et gares voisines', 'transport.opendata.ch', 'https://transport.opendata.ch/v1/connections?from={de}&to={a}&limit=4', { de: ['gare', 'Geneve'], a: ['gare', 'Lausanne'] }, 'connections'],
+  trains_belgique: ['transport', 'Départs en direct d’une gare belge', 'iRail', 'https://api.irail.be/liveboard/?station={gare}&format=json&lang=fr', { gare: ['gare', 'Bruxelles-Midi'] }, 'departures.departure'],
+  metro_londres: ['transport', 'État des lignes du métro de Londres', 'TfL', 'https://api.tfl.gov.uk/line/mode/tube/status', {}],
+  autoroutes_allemagne: ['transport', 'Alertes de circulation sur une autoroute allemande', 'Autobahn GmbH', 'https://verkehr.autobahn.de/o/autobahn/{route}/services/warning', { route: ['A1 à A999', 'A5'] }, 'warning'],
+  itineraire: ['transport', 'Distance et durée en voiture entre deux points', 'OSRM / OpenStreetMap', 'https://router.project-osrm.org/route/v1/driving/{lon1},{lat1};{lon2},{lat2}?overview=false', { lon1: ['', '5.37'], lat1: ['', '43.30'], lon2: ['', '4.83'], lat2: ['', '45.76'] }, 'routes'],
+
+  // ---- terre, espace, risques
+  seismes: ['terre', 'Séismes de magnitude 4,5 et plus des 24 dernières heures', 'USGS', 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson', {}, 'features'],
+  seismes_proches: ['terre', 'Séismes récents autour d’un point', 'EMSC', 'https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=10&lat={lat}&lon={lon}&maxradius={degres}', { lat: ['', '43.3'], lon: ['', '5.4'], degres: ['rayon en degrés', '5'] }, 'features'],
+  catastrophes: ['terre', 'Feux, tempêtes, volcans suivis par satellite', 'NASA EONET', 'https://eonet.gsfc.nasa.gov/api/v3/events?limit=15&status=open', {}, 'events'],
+  hauteur_rivieres: ['terre', 'Stations de mesure des rivières d’une commune', 'Hub’Eau', 'https://hubeau.eaufrance.fr/api/v2/hydrometrie/referentiel/stations?code_commune_station={insee}&size=10&format=json', { insee: ['code INSEE', '13004'] }, 'data'],
+  eau_robinet: ['terre', 'Derniers contrôles de l’eau du robinet d’une commune', 'Hub’Eau', 'https://hubeau.eaufrance.fr/api/v1/qualite_eau_potable/resultats_dis?code_commune={insee}&size=5&fields=date_prelevement,libelle_parametre,resultat_alphanumerique,libelle_unite,conclusion_conformite_prelevement', { insee: ['code INSEE', '13055'] }, 'data'],
+  electricite_france: ['terre', 'Consommation et production électrique de la France', 'RTE / ODRÉ', 'https://odre.opendatasoft.com/api/explore/v2.1/catalog/datasets/eco2mix-national-tr/records?limit=4&order_by=date_heure%20desc&where=consommation%20is%20not%20null', {}, 'results'],
+  carbone_uk: ['terre', 'CO2 de l’électricité britannique', 'National Grid ESO', 'https://api.carbonintensity.org.uk/intensity', {}, 'data'],
+  aurores: ['terre', 'Activité géomagnétique (indice Kp) pour les aurores', 'NOAA SWPC', 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json', {}],
+  station_spatiale: ['terre', 'Position de la station spatiale', 'wheretheiss.at', 'https://api.wheretheiss.at/v1/satellites/25544', {}],
+  lancements: ['terre', 'Prochains lancements de fusées', 'Launch Library 2', 'https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=6&mode=list', {}, 'results'],
+  actus_espace: ['terre', 'Actualités de l’espace (en anglais)', 'Spaceflight News', 'https://api.spaceflightnewsapi.net/v4/articles/?limit=8', {}, 'results'],
+  nasa_images: ['terre', 'Photos et vidéos de la NASA', 'NASA Images', 'https://images-api.nasa.gov/search?q={q}&media_type=image&page_size=6', Q('jupiter'), 'collection.items'],
+  especes: ['terre', 'Espèces animales et végétales', 'GBIF', 'https://api.gbif.org/v1/species/search?q={q}&limit=6', Q('flamant rose'), 'results'],
+  observations_nature: ['terre', 'Observations d’animaux et plantes par photo', 'iNaturalist', 'https://api.inaturalist.org/v1/observations?q={q}&per_page=5&order_by=observed_on', Q('dauphin'), 'results'],
+
+  // ---- France et lieux
+  adresse: ['france', 'Trouver une adresse française', 'Géoplateforme IGN', 'https://data.geopf.fr/geocodage/search?q={q}&limit=5', Q('10 rue de Rome Marseille', 'adresse'), 'features'],
+  adresse_inverse: ['france', 'Adresse à partir d’un point GPS (France)', 'Géoplateforme IGN', 'https://data.geopf.fr/geocodage/reverse?lat={lat}&lon={lon}', G, 'features'],
+  communes: ['france', 'Commune française : code INSEE, population, département', 'geo.api.gouv.fr', 'https://geo.api.gouv.fr/communes?nom={q}&fields=nom,code,codesPostaux,population,departement,region&boost=population&limit=5', Q('Aubagne', 'commune')],
+  entreprises: ['france', 'Entreprises françaises : SIREN, siège, activité', 'Annuaire des entreprises', 'https://recherche-entreprises.api.gouv.fr/search?q={q}&per_page=5', Q('la poste', 'nom, SIREN ou SIRET'), 'results'],
+  jours_feries: ['france', 'Jours fériés en France', 'Etalab', 'https://calendrier.api.gouv.fr/jours-feries/metropole/{annee}.json', { annee: ['année', '2027'] }],
+  vacances_scolaires: ['france', 'Vacances scolaires par zone', 'Éducation nationale', 'https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records?limit=20&where=zones%3D%22Zone%20{zone}%22%20and%20annee_scolaire%3D%22{annee}%22', { zone: ['A, B ou C', 'B'], annee: ['année scolaire', '2026-2027'] }, 'results'],
+  ecoles: ['france', 'Écoles, collèges et lycées d’une commune', 'Éducation nationale', 'https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-annuaire-education/records?limit=12&where=nom_commune%3D%22{commune}%22&select=nom_etablissement,type_etablissement,adresse_1,code_postal,telephone', { commune: ['commune', 'Aubagne'] }, 'results'],
+  donnees_publiques: ['france', 'Jeux de données ouverts français', 'data.gouv.fr', 'https://www.data.gouv.fr/api/1/datasets/?q={q}&page_size=6', Q('radars'), 'data'],
+  services_publics: ['france', 'Mairies, CAF, impôts… d’une commune', 'service-public.fr', 'https://api-lannuaire.service-public.fr/api/explore/v2.1/catalog/datasets/api-lannuaire-administration/records?limit=8&where=code_insee_commune%3D%22{insee}%22&select=nom,telephone,adresse_courriel,plage_ouverture', { insee: ['code INSEE', '13005'] }, 'results'],
+  lieu: ['france', 'Coordonnées d’une ville du monde', 'Open-Meteo Geocoding', 'https://geocoding-api.open-meteo.com/v1/search?name={q}&count=5&language=fr', Q('Lisbonne', 'ville'), 'results'],
+  lieu_osm: ['france', 'Commerces, monuments et adresses du monde', 'Photon / OpenStreetMap', 'https://photon.komoot.io/api/?q={q}&limit=6&lang=fr', Q('gare saint charles marseille'), 'features'],
+  pays: ['france', 'Fiche d’un pays', 'Banque mondiale', 'https://api.worldbank.org/v2/country/{code}?format=json', { code: ['code ISO', 'FR'] }],
+  population_pib: ['france', 'Indicateur d’un pays (SP.POP.TOTL population, NY.GDP.MKTP.CD PIB)', 'Banque mondiale', 'https://api.worldbank.org/v2/country/{code}/indicator/{indicateur}?format=json&per_page=5', { code: ['code ISO', 'FR'], indicateur: ['code', 'SP.POP.TOTL'] }],
+  feries_monde: ['france', 'Jours fériés d’un pays', 'Nager.Date', 'https://date.nager.at/api/v3/PublicHolidays/{annee}/{code}', { annee: ['année', '2027'], code: ['code ISO', 'TN'] }],
+  heure: ['france', 'Heure exacte dans une ville', 'TimeAPI', 'https://timeapi.io/api/time/current/zone?timeZone={zone}', { zone: ['fuseau', 'Europe/Paris'] }],
+
+  // ---- argent
+  devises: ['argent', 'Taux de change officiels', 'Frankfurter / BCE', 'https://api.frankfurter.dev/v1/latest?base={de}&symbols={vers}', { de: ['devise', 'EUR'], vers: ['devises', 'USD,GBP,CHF'] }],
+  devises_monde: ['argent', 'Taux de change de 160 monnaies', 'ExchangeRate-API', 'https://open.er-api.com/v6/latest/{de}', { de: ['devise', 'EUR'] }, 'rates'],
+  crypto_prix: ['argent', 'Prix d’une cryptomonnaie en euros', 'CoinGecko', 'https://api.coingecko.com/api/v3/simple/price?ids={ids}&vs_currencies=eur,usd&include_24hr_change=true', { ids: ['identifiants', 'bitcoin,ethereum'] }],
+  crypto_coinbase: ['argent', 'Prix au comptant d’une paire', 'Coinbase', 'https://api.coinbase.com/v2/prices/{paire}/spot', { paire: ['paire', 'BTC-EUR'] }, 'data'],
+  crypto_kraken: ['argent', 'Cotation d’une paire', 'Kraken', 'https://api.kraken.com/0/public/Ticker?pair={paire}', { paire: ['paire', 'XBTEUR'] }, 'result'],
+  bitcoin_frais: ['argent', 'Frais du réseau Bitcoin selon le nombre de blocs d’attente', 'Blockstream', 'https://blockstream.info/api/fee-estimates', {}],
+
+  // ---- savoir
+  wikipedia: ['savoir', 'Résumé d’un article Wikipédia en français', 'Wikipédia', 'https://fr.wikipedia.org/api/rest_v1/page/summary/{titre}', { titre: ['titre exact', 'Marseille'] }],
+  wikipedia_recherche: ['savoir', 'Chercher dans Wikipédia', 'Wikipédia', 'https://fr.wikipedia.org/w/api.php?action=query&list=search&srsearch={q}&srlimit=6&format=json', Q('porte-avions'), 'query.search'],
+  wikidata: ['savoir', 'Fiche de données d’une personne ou d’une chose', 'Wikidata', 'https://www.wikidata.org/w/api.php?action=wbsearchentities&search={q}&language=fr&format=json&limit=5', Q('Marie Curie'), 'search'],
+  dictionnaire_anglais: ['savoir', 'Définition et prononciation d’un mot anglais', 'Free Dictionary', 'https://api.dictionaryapi.dev/api/v2/entries/en/{mot}', { mot: ['mot', 'harbor'] }],
+  synonymes_anglais: ['savoir', 'Synonymes anglais', 'Datamuse', 'https://api.datamuse.com/words?ml={mot}&max=12', { mot: ['mot', 'happy'] }],
+  livres: ['savoir', 'Chercher un livre', 'Open Library', 'https://openlibrary.org/search.json?q={q}&limit=5&fields=title,author_name,first_publish_year,isbn', Q('le petit prince'), 'docs'],
+  archives_internet: ['savoir', 'Chercher dans Internet Archive', 'archive.org', 'https://archive.org/advancedsearch.php?q={q}&fl[]=identifier,title,year&rows=6&output=json', Q('apollo 11'), 'response.docs'],
+  articles_scientifiques: ['savoir', 'Articles de recherche, tous domaines', 'OpenAlex', 'https://api.openalex.org/works?search={q}&per_page=5&select=title,publication_year,doi,cited_by_count', Q('heat pump efficiency'), 'results'],
+  articles_doi: ['savoir', 'Références d’articles avec DOI', 'Crossref', 'https://api.crossref.org/works?query={q}&rows=5&select=title,DOI,author,issued', Q('solid state battery'), 'message.items'],
+  articles_arxiv: ['savoir', 'Prépublications en physique, maths, informatique', 'arXiv', 'https://export.arxiv.org/api/query?search_query=all:{q}&max_results=4', Q('robotics')],
+  articles_medicaux: ['savoir', 'Études médicales', 'Europe PMC', 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query={q}&format=json&pageSize=5', Q('migraine'), 'resultList.result'],
+  nobel: ['savoir', 'Prix Nobel d’une année', 'Nobel Prize', 'https://api.nobelprize.org/2.1/nobelPrizes?nobelPrizeYear={annee}', { annee: ['année', '2024'] }, 'nobelPrizes'],
+  musee_londres: ['savoir', 'Objets du Victoria and Albert Museum', 'V&A', 'https://api.vam.ac.uk/v2/objects/search?q={q}&page_size=5', Q('rose'), 'records'],
+  musee_cleveland: ['savoir', 'Œuvres du musée de Cleveland', 'Cleveland Museum of Art', 'https://openaccess-api.clevelandart.org/api/artworks/?q={q}&limit=4&fields=title,creation_date,creators,url', Q('monet'), 'data'],
+  musee_chicago: ['savoir', 'Œuvres de l’Art Institute of Chicago', 'ARTIC', 'https://api.artic.edu/api/v1/artworks/search?q={q}&limit=5&fields=title,artist_title,date_display', Q('monet'), 'data'],
+
+  // ---- santé, cuisine, produits
+  produit_code_barre: ['quotidien', 'Composition et Nutri-Score d’un produit', 'Open Food Facts', 'https://world.openfoodfacts.org/api/v2/product/{code}.json?fields=product_name,brands,nutriscore_grade,nova_group,ingredients_text_fr,allergens,nutriments', { code: ['code-barres', '3017620422003'] }, 'product'],
+  medicament_usa: ['quotidien', 'Notice d’un médicament (États-Unis)', 'openFDA', 'https://api.fda.gov/drug/label.json?search=openfda.generic_name:{q}&limit=1', Q('ibuprofen'), 'results'],
+  recettes: ['quotidien', 'Recettes de cuisine', 'TheMealDB', 'https://www.themealdb.com/api/json/v1/1/search.php?s={q}', Q('chicken'), 'meals'],
+  cocktails: ['quotidien', 'Recettes de cocktails', 'TheCocktailDB', 'https://www.thecocktaildb.com/api/json/v1/1/search.php?s={q}', Q('mojito'), 'drinks'],
+  sante_monde: ['quotidien', 'Indicateurs de santé par pays', 'OMS', 'https://ghoapi.azureedge.net/api/{indicateur}?$filter=SpatialDim%20eq%20%27{pays}%27&$top=5', { indicateur: ['code', 'WHOSIS_000001'], pays: ['code ISO 3', 'FRA'] }, 'value'],
+
+  // ---- informatique et réseau
+  depot_github: ['informatique', 'Chercher un dépôt GitHub', 'GitHub', 'https://api.github.com/search/repositories?q={q}&per_page=5', Q('mcp server'), 'items'],
+  actus_tech: ['informatique', 'Chercher dans Hacker News', 'Algolia HN', 'https://hn.algolia.com/api/v1/search?query={q}&tags=story&hitsPerPage=6', Q('webgl'), 'hits'],
+  questions_dev: ['informatique', 'Questions de programmation', 'Stack Exchange', 'https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q={q}&site=stackoverflow&pagesize=5', Q('webgl instancing'), 'items'],
+  paquet_npm: ['informatique', 'Dernière version d’un paquet npm', 'npm', 'https://registry.npmjs.org/{nom}/latest', { nom: ['paquet', 'zod'] }],
+  paquet_python: ['informatique', 'Fiche d’un paquet Python', 'PyPI', 'https://pypi.org/pypi/{nom}/json', { nom: ['paquet', 'requests'] }, 'info'],
+  fin_de_support: ['informatique', 'Fin de support d’un logiciel', 'endoflife.date', 'https://endoflife.date/api/{nom}.json', { nom: ['produit', 'windows'] }],
+  failles_logiciel: ['informatique', 'Détail d’une faille de sécurité', 'NVD', 'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={cve}', { cve: ['numéro CVE', 'CVE-2021-44228'] }, 'vulnerabilities'],
+  failles_exploitees: ['informatique', 'Probabilité qu’une faille soit exploitée', 'FIRST EPSS', 'https://api.first.org/data/v1/epss?cve={cve}', { cve: ['numéro CVE', 'CVE-2021-44228'] }, 'data'],
+  dns: ['informatique', 'Résoudre un nom de domaine', 'Google DNS', 'https://dns.google/resolve?name={domaine}&type={type}', { domaine: ['domaine', 'wikipedia.org'], type: ['A, MX, TXT…', 'A'] }],
+  domaine: ['informatique', 'Fiche d’un nom de domaine (dates, registrar)', 'RDAP', 'https://rdap.org/domain/{domaine}', { domaine: ['domaine', 'wikipedia.org'] }],
+  fabricant_mac: ['informatique', 'Marque d’un appareil d’après son adresse MAC', 'maclookup.app', 'https://api.maclookup.app/v2/macs/{mac}', { mac: ['3 premiers octets', '44:38:39'] }],
+
+  // ---- loisirs
+  musique: ['loisirs', 'Chercher un titre, un album, un artiste', 'Deezer', 'https://api.deezer.com/search?q={q}&limit=6', Q('daft punk'), 'data'],
+  musique_itunes: ['loisirs', 'Musique, films, podcasts', 'Apple iTunes', 'https://itunes.apple.com/search?term={q}&country=FR&limit=6', Q('podcast histoire'), 'results'],
+  musique_fiches: ['loisirs', 'Discographie d’un artiste', 'MusicBrainz', 'https://musicbrainz.org/ws/2/artist?query={q}&limit=4&fmt=json', Q('stromae'), 'artists'],
+  radios: ['loisirs', 'Radios en ligne avec leur flux', 'Radio Browser', 'https://de1.api.radio-browser.info/json/stations/search?name={q}&limit=6&hidebroken=true&order=clickcount&reverse=true', Q('fip')],
+  series: ['loisirs', 'Séries et épisodes', 'TVmaze', 'https://api.tvmaze.com/search/shows?q={q}', Q('lupin')],
+  animes: ['loisirs', 'Animes et mangas', 'Kitsu', 'https://kitsu.io/api/edge/anime?filter%5Btext%5D={q}&page%5Blimit%5D=4&fields%5Banime%5D=canonicalTitle,synopsis,startDate,episodeCount,averageRating', Q('one piece'), 'data'],
+  promos_jeux: ['loisirs', 'Promotions de jeux PC', 'CheapShark', 'https://www.cheapshark.com/api/1.0/deals?title={q}&pageSize=6', Q('hades', 'jeu')],
+  jeux_gratuits: ['loisirs', 'Jeux gratuits sur PC', 'FreeToGame', 'https://www.freetogame.com/api/games?platform=pc&sort-by=popularity', {}],
+  jeu_steam: ['loisirs', 'Chercher un jeu Steam et son prix', 'Steam', 'https://store.steampowered.com/api/storesearch/?term={q}&l=french&cc=FR', Q('cyberpunk', 'jeu'), 'items'],
+  joueurs_steam: ['loisirs', 'Joueurs connectés à un jeu Steam', 'Steam', 'https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid={id}', { id: ['identifiant donné par jeu_steam', '730'] }, 'response'],
+  pokemon: ['loisirs', 'Fiche d’un Pokémon en français', 'Tyradex', 'https://tyradex.app/api/v1/pokemon/{nom}', { nom: ['nom français ou numéro', 'Pikachu'] }],
+  cartes_magic: ['loisirs', 'Cartes Magic et leur prix', 'Scryfall', 'https://api.scryfall.com/cards/search?q={q}', Q('lightning bolt'), 'data'],
+  formule1: ['loisirs', 'Sessions de Formule 1 d’une année', 'OpenF1', 'https://api.openf1.org/v1/sessions?year={annee}&session_type=Race', { annee: ['année', '2026'] }],
+  formule1_classement: ['loisirs', 'Classement des pilotes de Formule 1', 'Jolpica F1', 'https://api.jolpi.ca/ergast/f1/{annee}/driverstandings.json', { annee: ['année ou current', 'current'] }, 'MRData.StandingsTable.StandingsLists'],
+  equipe_sport: ['loisirs', 'Fiche d’une équipe sportive', 'TheSportsDB', 'https://www.thesportsdb.com/api/v1/json/123/searchteams.php?t={q}', Q('Marseille', 'équipe'), 'teams'],
+  echecs: ['loisirs', 'Statistiques d’un compte d’échecs', 'Lichess', 'https://lichess.org/api/user/{pseudo}', { pseudo: ['pseudo', 'thibault'] }],
+  quiz: ['loisirs', 'Questions de quiz (en anglais)', 'Open Trivia DB', 'https://opentdb.com/api.php?amount=5&type=multiple', {}, 'results'],
+  blague: ['loisirs', 'Une blague en français', 'JokeAPI', 'https://v2.jokeapi.dev/joke/Any?lang=fr&safe-mode', {}],
+  bd_xkcd: ['loisirs', 'Dernière bande dessinée xkcd', 'xkcd', 'https://xkcd.com/info.0.json', {}],
+  photo_chien: ['loisirs', 'Photo de chien au hasard', 'Dog CEO', 'https://dog.ceo/api/breeds/image/random', {}],
+};
