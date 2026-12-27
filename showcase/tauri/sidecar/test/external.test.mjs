@@ -32,12 +32,16 @@ function viaRelay(lines, want) {
 }
 const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', clientInfo: { name: 'claude-code' } } };
 
-// 1. Jarvis not running (no discovery file): a clear French error, no hang.
-{
-  const [r] = await viaRelay([init], 1);
+// 1. Jarvis not running (no discovery file): the client stays connected, and any call says why in French, no hang.
+const without = async () => {
+  const [r, l, c] = await viaRelay([init, { jsonrpc: '2.0', id: 2, method: 'tools/list' }, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'open', arguments: {} } }], 3);
   assert.equal(r.id, 1);
-  assert.equal(r.error.message, OFF_MESSAGE);
-}
+  assert.equal(r.result.instructions, OFF_MESSAGE);
+  assert.deepEqual(l.result.tools.map((t) => t.name), ['jarvis_status']);
+  assert.ok(c.result.isError);
+  assert.equal(c.result.content[0].text, OFF_MESSAGE);
+};
+await without();
 
 // 2. Running: only allowlisted tools; looking runs at once, acting asks with the caller's name.
 const ran = [], asked = [];
@@ -82,8 +86,35 @@ try {
   assert.equal(closed, '');
 } finally { ext.close(); }
 assert.ok(!fs.existsSync(path.join(dataDir, 'mcp-external.json')), 'discovery file removed on close');
-// Closed again: the relay falls back to the error.
-const [r] = await viaRelay([init], 1);
-assert.equal(r.error.message, OFF_MESSAGE);
+// Closed again: back to the explanation.
+await without();
+
+// Jarvis started after the chat: the same connection gets its tools, loses them when it quits, and no call hangs.
+{
+  const child = spawn(process.execPath, [relay], { env: { ...process.env, JARVIS_DATA_DIR: tmp, JARVIS_MCP_RETRY: '100' }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const got = []; let buf = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (c) => { buf += c; for (let i; (i = buf.indexOf('\n')) >= 0;) { got.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
+  const say = (m) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
+  const until = async (pred, what) => { for (let i = 0; i < 100; i++) { if (got.some(pred)) return got.find(pred); await new Promise((r) => setTimeout(r, 50)); } assert.fail(`${what}: ${JSON.stringify(got)}`); };
+  const changes = () => got.filter((m) => m.method === 'notifications/tools/list_changed').length;
+  try {
+    say(init); await until((m) => m.id === 1, 'initialize');
+    let hang = false;
+    const slow = { ...tool('read_window'), execute: () => { hang = true; return new Promise(() => {}); } };
+    const later = await startExternal({ tools: [tool('open'), slow], dataDir, enabled: () => true, free: () => true, isYes: () => true, ask: async () => 'Allow' });
+    await until(() => changes() === 1, 'told that the tools changed');
+    say({ id: 10, method: 'tools/list' });
+    assert.deepEqual((await until((m) => m.id === 10, 'list')).result.tools.map((t) => t.name).sort(), ['open', 'read_window']);
+    assert.ok(!got.some((m) => m.id === 'jarvis-relay-hello'), 'the handover stays between the relay and Jarvis');
+    say({ id: 11, method: 'tools/call', params: { name: 'read_window', arguments: {} } });
+    for (let i = 0; i < 60 && !hang; i++) await new Promise((r) => setTimeout(r, 50));
+    later.close();
+    const lost = await until((m) => m.id === 11, 'the call under way is answered');
+    assert.ok(lost.error || lost.result?.isError);
+    say({ id: 12, method: 'tools/list' });
+    assert.deepEqual((await until((m) => m.id === 12, 'list again')).result.tools.map((t) => t.name), ['jarvis_status']);
+  } finally { child.stdin.end(); child.kill(); }
+}
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('external: ok');

@@ -551,7 +551,7 @@ console.log('safety loophole tests: passed');
     const H = nodePath.join(T, 'home'), B = nodePath.join(H, 'Brain'), RAW = nodePath.join(B, '_raw');
     fs.mkdirSync(nodePath.join(RAW, 'calls'), { recursive: true }); fs.mkdirSync(nodePath.join(B, '_context'));
     fs.writeFileSync(nodePath.join(RAW, 'calls', 'a.md'), 'x');
-    fs.symlinkSync(RAW, nodePath.join(H, 'evidence'), 'dir');
+    fs.symlinkSync(RAW, nodePath.join(H, 'evidence'), 'junction'); // a junction needs no extra rights on Windows; elsewhere the type is ignored
     const ro = { readOnly: [RAW] }, raw = 'That is raw evidence in your second brain, so it is read-only.';
     const w = (p, o = {}) => checkWrite(p, H, { ...ro, ...o });
     assert.equal(w(nodePath.join(RAW, 'calls', 'new.md')).level, BLOCK, 'a new file in _raw');

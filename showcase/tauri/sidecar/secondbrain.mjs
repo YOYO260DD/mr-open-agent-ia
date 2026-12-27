@@ -7,6 +7,7 @@
 // Jarvis' own data stays in ~/Jarvis.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { userInfo } from 'node:os';
 import path from 'node:path';
 
 export const RULES_MAX = 6000;
@@ -265,6 +266,8 @@ const SHELL_FOLDERS = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explo
 const pathOf = (platform = process.platform) => (platform === 'win32' ? path.win32 : path.posix);
 export function desktopDir(home, { platform = process.platform, env = process.env, run = runText, read = (f) => readFileSync(f, 'utf8') } = {}) {
   const p = pathOf(platform), plain = p.join(home, 'Desktop');
+  // The registry describes the signed-in account: another home (a test's, a portable copy's) has its own Desktop.
+  if (platform === 'win32' && run === runText && p.relative(home, userInfo().homedir)) return plain;
   let dir = '';
   try {
     if (platform === 'win32') {

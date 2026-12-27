@@ -77,6 +77,11 @@ import { z } from 'zod';
 
 console.log = console.info = (...a) => console.error(...a);
 const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+// The app closed its end of the pipe (quit, updated or stopped): there is nobody left to talk to, so leave quietly
+// instead of crashing on the next line written.
+const GONE = new Set(['EPIPE', 'EOF', 'ERR_STREAM_DESTROYED', 'ERR_STREAM_WRITE_AFTER_END']);
+process.stdout.on('error', (e) => { if (GONE.has(e.code)) process.exit(0); throw e; });
+process.stderr.on('error', () => {});
 // While the setup guide is open, Sidekick talks through it instead of the desktop overlay.
 let onboarding = false;
 let focusBlock = null, focusTimer = null; // focus mode (below)

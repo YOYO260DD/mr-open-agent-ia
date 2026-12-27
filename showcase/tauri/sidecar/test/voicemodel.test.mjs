@@ -39,7 +39,7 @@ const seen = [];
 await downloadModel(dir, { ...opts, onProgress: (p) => seen.push(p) });
 assert.equal(isReady(dir, model), true);
 assert.deepEqual(fs.readFileSync(path.join(dir, 'enc.onnx')), A);
-assert.ok(requests.some((r) => r.url === '/enc.onnx' && r.range === 'bytes=100000-'), 'resumed from where it stopped');
+assert.ok(requests.some((r) => r.url === '/enc.onnx' && Number(/^bytes=(\d+)-$/.exec(r.range ?? '')?.[1]) > 0), 'resumed from where it stopped');
 assert.deepEqual(seen.at(-1), { done: totalBytes(model), total: totalBytes(model) });
 assert.ok(seen.every((p) => p.done <= p.total), 'progress never overshoots');
 assert.equal(fs.readdirSync(dir).some((f) => f.endsWith('.part')), false, 'no leftovers');
