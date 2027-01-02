@@ -79,6 +79,11 @@ export function cleanMics(m) {
 /** Voice in: Apple's speech on macOS, Parakeet on the PC on Windows and Linux. */
 export const hasVoice = (platform) => platform === 'darwin' || platform === 'win32' || platform === 'linux';
 
+/** Why voice can't run on this processor, or null: the shell checks it (JARVIS_OLD_CPU), as the Windows and Linux voice
+ *  helper crashes on one without AVX2 (#68). */
+export const oldCpu = (env = process.env) => (env.JARVIS_OLD_CPU === '1'
+  ? 'Ma voix ne peut pas marcher sur cet ordinateur : il manque AVX2 à son processeur. Tu peux toujours m’écrire.' : null);
+
 /** The speech model has to be downloaded first (Parakeet): Windows and Linux. */
 export const needsVoiceModel = (platform) => platform === 'win32' || platform === 'linux';
 
@@ -96,23 +101,31 @@ export const canSnap = (platform, hands) => platform === 'darwin' || (platform =
 /** Circling something while holding the talk keys: the voice helper draws it, on macOS and Windows. */
 export const canCircle = (platform) => platform === 'darwin' || platform === 'win32';
 
+/** Live mode (a Gemini Live call): the voice helpers on macOS and Windows stream the call's mic. The one place that says
+ *  so: the setup guide, the Speaking page and the sidecar all follow it. */
+export const canLive = (platform) => platform === 'darwin' || platform === 'win32';
+
+/** The page of the system's settings where the microphone is allowed (null where there's none to open). */
+export const micSettingsUrl = (platform) => (platform === 'win32' ? 'ms-settings:privacy-microphone'
+  : platform === 'darwin' ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone' : null);
+
 /** What to say when the voice helper can't use the microphone, from its no_input reason (the Mac helper sends
  *  failed when a mic is there but won't open, and none for a missing mic). */
 export function micTrouble(platform, reason, detail = '') {
   const win = platform === 'win32';
-  const sound = win ? 'Settings > System > Sound > Input' : 'your sound settings';
+  const sound = win ? 'Paramètres > Système > Son > Entrée' : 'tes réglages de son';
   switch (reason) {
     case 'busy':
-      return `Another app has the microphone to itself. Close anything that might be recording (calls, streaming, recorders) and try again.${win ? ' Or untick "Allow applications to take exclusive control" in the mic\'s properties.' : ''}`;
+      return `Une autre appli garde le micro pour elle. Ferme ce qui peut enregistrer (appels, direct, enregistreur) et réessaie.${win ? ' Ou décoche le contrôle exclusif dans les propriétés du micro.' : ''}`;
     case 'blocked':
       return win
-        ? 'Windows won\'t let me use the microphone. In the Privacy settings I just opened, turn on microphone access and "Let desktop apps access your microphone". If they\'re on already, antivirus or work settings may be blocking it.'
-        : 'The system won\'t let me use the microphone. Check your privacy and sound settings, then try again.';
+        ? 'Windows bloque le micro. Dans les réglages que je viens d’ouvrir, active l’accès au micro, puis l’accès pour les applications de bureau. Si c’est déjà fait, l’antivirus le bloque peut-être.'
+        : 'Le système bloque le micro. Vérifie les réglages de confidentialité et de son, puis réessaie.';
     case 'lost':
-      return 'The microphone cut out: it was unplugged, the input changed, or a Bluetooth headset switched modes. Try again.';
+      return 'Le micro s’est coupé : débranché, changé, ou casque Bluetooth qui a changé de mode. Réessaie.';
     case 'failed':
-      return `I couldn't open the microphone${detail ? ` (${String(detail).slice(0, 120)})` : ''}. Check it is the input picked in ${sound}, then try again.`;
+      return `Je n’arrive pas à ouvrir le micro${detail ? ` (${String(detail).slice(0, 120)})` : ''}. Vérifie qu’il est choisi dans ${sound}, puis réessaie.`;
     default:
-      return `I can't find a microphone. Plug one in and try again.${platform === 'darwin' ? '' : ` If one is plugged in, check it is the input picked in ${sound}.`}`;
+      return `Je ne trouve pas de micro. Branches-en un et réessaie.${platform === 'darwin' ? '' : ` S’il est déjà branché, vérifie qu’il est choisi dans ${sound}.`}`;
   }
 }

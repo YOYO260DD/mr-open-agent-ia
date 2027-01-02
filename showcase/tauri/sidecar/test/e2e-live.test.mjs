@@ -349,7 +349,7 @@ if (HANDS) {
     assert.equal(acts().length, 1, 'nothing clicked');
     allowAnswer = 'Allow';
     assert.equal((await call('act_in_app', { target: 'browser', steps: [{ do: 'click_text', text: 'draft' }] })).error, undefined);
-    assert.match(allowAsked.at(-1), /Click "Delete draft"/);
+    assert.match(allowAsked.at(-1), /Cliquer sur « Delete draft »/);
     allowAnswer = null;
     // A question that appears twice is not guessed at.
     fs.writeFileSync(canvasFile, JSON.stringify(['1. What is my name?', '-', '4. What is my name?']));

@@ -78,6 +78,52 @@ const SENTENCE_START = /(?:^|[.!?…]["'”’)]*)\s*$/;
 // The body's emote tags set the tone of what follows when the model gave none.
 export const EMOTE_TONE = { hype: '[excited]', upset: '[frustrated]', motivate: '[encouraging]', wave: '[warm]', remind: '[serious]' };
 
+// Some models wrap a cue in braces ("{warm} Hi", "{[plain tone]} Hi").
+const BRACED = /\{\s*(\[?)([a-z][a-z ,-]{0,58}[a-z])\s*\]?\s*\}/gi;
+const BRACE_OPEN = /^\{\s*\[?[a-z ,-]*\]?\s*$/i; // the start of one, at the end of a chunk
+const FENCE = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}|~{3,})(.*)$/;
+/** Whether what follows `text` (a message so far) is code: in a fenced block, or after a backtick still open on its line. */
+function inCode(text) {
+  const lines = text.split('\n');
+  let fence = '';
+  for (const line of lines) {
+    const [, mark, rest] = FENCE.exec(line) ?? [];
+    if (!mark) continue;
+    if (!fence) { if (mark[0] === '~' || !rest.includes('`')) fence = mark; }
+    else if (mark.startsWith(fence) && !rest.trim()) fence = '';
+  }
+  return !!fence || lines.at(-1).replace(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g, '').includes('`');
+}
+
+/** The model's events with cues in braces turned into plain ones ("[warm] Hi"), so everything after this treats them as
+ * cues. Code, names ({name}) and templates ({{happy}}, ${happy}) stay as written. Each message is read on its own: any
+ * event that isn't text ends one, and so does `start` on a text event (Codex sends several messages in a row). */
+export async function* unbraced(events) {
+  let seen = '', held = ''; // this message so far; what could still become a cue
+  const read = (text) => {
+    let s = held + text;
+    const open = s.lastIndexOf('{');
+    held = open >= 0 && s.length - open <= 64 && BRACE_OPEN.test(s.slice(open)) ? s.slice(open) : '';
+    s = s.slice(0, s.length - held.length);
+    const out = s.replace(BRACED, (m, bracket, words, at) => {
+      const before = seen + s.slice(0, at), cue = `[${words.toLowerCase()}]`;
+      if (/[{$]$/.test(before) || inCode(before)) return m;
+      if (IS_CUE.test(cue)) return cue;
+      // Free-form ones ("{plain tone}", "{[quietly proud]}") are dropped: as "[plain tone]" they'd show at a reply's end.
+      return LOOSE.test(cue) && (/\stone\]$/.test(cue) || (bracket && SENTENCE_START.test(before))) ? '' : m;
+    });
+    seen += s;
+    return out;
+  };
+  const end = () => { const h = held; seen = held = ''; return h; };
+  for await (const e of events) {
+    const isText = e.type === 'text_delta';
+    if (!isText || e.start) { const text = end(); if (text) yield { type: 'text_delta', text }; }
+    yield isText ? { ...e, text: read(e.text) } : e;
+  }
+  if (held) yield { type: 'text_delta', text: end() };
+}
+
 /** Streaming: drops voice cues from text that's shown, even when a cue is split across chunks. */
 export class CueFilter {
   constructor() { this.held = ''; this.trim = true; this.space = true; this.before = ''; } // before: the end of what's been shown // space: what's been shown so far ends in a space (or is nothing) // trim: drop the spaces a removed cue leaves behind

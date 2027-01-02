@@ -46,6 +46,11 @@ jobs:
           TAURI_BUNDLES: nsis
         run: ./build.sh release --target x86_64-pc-windows-msvc
 
+      - name: Test the Windows helpers (voice and hands)
+        run: |
+          cargo test --release --locked --manifest-path src-tauri/voice-win/Cargo.toml --target x86_64-pc-windows-msvc
+          cargo test --release --locked --manifest-path src-tauri/hands-win/Cargo.toml --target x86_64-pc-windows-msvc
+
       - name: Smoke test the installer
         shell: pwsh
         run: |

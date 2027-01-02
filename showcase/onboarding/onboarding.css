@@ -203,8 +203,10 @@ h2 { margin: 0; font: 700 13px/1.35 var(--mono); font-stretch: 87.5%; color: var
 .waiting { font: 600 11px/1.2 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
 .row .btn { padding: 7px 12px; white-space: nowrap; }
 .pair { display: inline-flex; gap: 6px; }
-/* Errors stay on one line like every other row, so a row never grows; the full text is in the tooltip. */
+/* Errors stay on one line like every other row, so a row never grows; the full text is in the tooltip.
+   Why voice can't run here is the exception: nothing can be retried, so it's shown whole. */
 .row p.bad { color: var(--danger); }
+.row p.wrap { white-space: normal; }
 /* What I can do: the button sits on the lead's line, so all six rows fit without scrolling. */
 .demo-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
 .demo-head .lead { margin: 0; }

@@ -1,6 +1,21 @@
 {
   "updates": [
     {
+      "version": "0.2.13",
+      "date": "2026-12-31",
+      "items": [
+        { "kind": "new", "title": "Live mode on Windows", "text": "Hands-free Gemini calls, now on Windows. New, and not tested on speakers yet." },
+        { "kind": "fixed", "title": "Speech model downloads again", "text": "On Windows and Linux its download link was dead. Now voice starts once it's in." },
+        { "kind": "fixed", "title": "Windows microphone checks", "text": "I try the microphone itself now, instead of trusting a Windows privacy switch." },
+        { "kind": "fixed", "title": "Says why voice isn't working", "text": "The Speaking page shows what went wrong, and old processors get a clear reason." },
+        { "kind": "fixed", "title": "Sign in no longer hangs", "text": "If a service took back an old sign-in, Sign in opens the page for a new one." },
+        { "kind": "fixed", "title": "Refused sign-ins show as refused", "text": "A connection that still needs a sign-in no longer keeps saying it's connected." },
+        { "kind": "fixed", "title": "Google's free limit, named right", "text": "Using up Gemini's free allowance no longer reads as being out of credit." },
+        { "kind": "improved", "title": "Stricter command checks", "text": "I look at the command inside a wrapper too, and long loops no longer freeze me." },
+        { "kind": "fixed", "title": "Closed cards let clicks through", "text": "A closed research card no longer catches clicks meant for what's under it." }
+      ]
+    },
+    {
       "version": "0.2.12",
       "date": "2026-11-27",
       "items": [

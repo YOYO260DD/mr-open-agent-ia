@@ -1,6 +1,7 @@
 // Usage limits (limits.mjs): spotting a limit, when it resets, and which model is free. Run: npm test
 import assert from 'node:assert/strict';
 import { COOLDOWN, becauseOf, createLimits, firstFree, isQuota, limitFrom, resetAt, untilWords } from '../limits.mjs';
+import { GOOGLE_FREE, GOOGLE_PREPAID, OPENAI_EMPTY } from './quotatexts.mjs';
 
 const now = new Date(2026, 10, 16, 14, 30, 0).getTime(); // 2:30 pm, local
 const HOUR = 3600_000, MIN = 60_000;
@@ -14,6 +15,9 @@ assert.equal(limitFrom(err('Request failed', { status: 429 }), now).kind, 'limit
 assert.equal(limitFrom(err('boom', { cause: err('quota exceeded for this project') }), now).kind, 'limit', 'found in the chain');
 assert.equal(limitFrom(err('Your credit balance is too low'), now).kind, 'credit');
 assert.equal(limitFrom(err('insufficient_quota'), now).kind, 'credit', 'credit wins over quota');
+assert.equal(limitFrom(err(GOOGLE_FREE), now).kind, 'limit', "Google's free allowance, though it mentions billing (#60)");
+assert.equal(limitFrom(err(GOOGLE_PREPAID), now).kind, 'credit');
+assert.equal(limitFrom(err(OPENAI_EMPTY), now).kind, 'credit', 'the same words from OpenAI mean no credit');
 assert.equal(limitFrom(err('Overloaded'), now).kind, 'busy');
 assert.equal(limitFrom(err('Request failed', { status: 529 }), now).kind, 'busy');
 // Unavailable for other reasons: sign-in or key, the model gone from the account, can't be reached

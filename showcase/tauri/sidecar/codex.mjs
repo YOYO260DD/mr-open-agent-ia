@@ -173,10 +173,10 @@ function eventQueue() {
 /** Codex events → gg-agent events. Tool calls to our server are reported by the bridge itself. */
 // Codex's own command, file-change and web-search items are only shown as tool tags here; nothing here runs them.
 const TOOL_OF_ITEM = { command_execution: 'run_command', file_change: 'write_file', web_search: 'web_search' };
-function mapEvent(e, push) {
+export function mapEvent(e, push) {
   if (e.type === 'item.started' && TOOL_OF_ITEM[e.item?.type]) push({ type: 'tool_call_start', toolCallId: e.item.id, name: TOOL_OF_ITEM[e.item.type], args: {} });
   else if (e.type === 'item.completed' && TOOL_OF_ITEM[e.item?.type]) push({ type: 'tool_call_end', toolCallId: e.item.id, result: '', isError: e.item.status === 'failed' });
-  else if (e.type?.startsWith('item.')) push({ type: 'text_delta', text: e.item?.type === 'agent_message' ? String(e.item.text ?? '') : '' });
+  else if (e.type?.startsWith('item.')) push(e.item?.type === 'agent_message' ? { type: 'text_delta', text: String(e.item.text ?? ''), start: true } : { type: 'text_delta', text: '' }); // start: a message of its own (unbraced, speech.mjs)
   else if (e.type === 'turn.completed') {
     const u = e.usage ?? {}, cached = u.cached_input_tokens ?? 0;
     push({ type: 'turn_end', usage: { inputTokens: Math.max(0, (u.input_tokens ?? 0) - cached), outputTokens: u.output_tokens ?? 0, ...(cached ? { cacheRead: cached } : {}) } });

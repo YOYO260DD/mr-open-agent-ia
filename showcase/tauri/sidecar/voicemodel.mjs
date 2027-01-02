@@ -26,6 +26,23 @@ export function modelDir(model = MODEL) {
   return path.join(root, 'models', model.id);
 }
 
+/**
+ * The voice helper loads the model only as it starts, and Live starts it without one. restart(): the helper runs without
+ * the model and it's there now, so it must be stopped and started again (not during a call: waiting stays true).
+ */
+export function helperModel() {
+  let bare = false; // running, started before the model was there
+  return {
+    restart({ enabled, ready, inCall = false }) {
+      if (!enabled || !ready) { bare = enabled; return false; }
+      if (!bare || inCall) return false;
+      bare = false;
+      return true;
+    },
+    get waiting() { return bare; },
+  };
+}
+
 const READY = 'ready.json';
 
 /** Downloaded and verified: the marker is written only after every file's checksum matched. */
@@ -44,10 +61,20 @@ async function sha256(file) {
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
+/** What to say when downloadModel failed. Short: it's one line in the setup guide's row. */
+export function downloadProblem(e, model = MODEL) {
+  if (e?.code === 'disk') return `Pas assez de place sur le disque (il faut ${sizeLabel(model)}).`;
+  if (e?.code === 'checksum') return 'Le téléchargement est abîmé. Réessaie.';
+  if (e?.status === 404 || e?.status === 410) return 'Le fichier n’est plus sur le serveur. Mets Jarvis à jour.';
+  if (e?.code === 'http') return `Le serveur de téléchargement a un problème (HTTP ${e.status}). Réessaie plus tard.`;
+  return 'Le téléchargement a échoué. Vérifie Internet.';
+}
+
 /**
  * Fetches every missing file, verifies it and writes the ready marker.
  * onProgress({ done, total }) runs often; throttle it in the caller.
- * Errors carry a code: 'disk' (not enough space), 'checksum', 'network' or 'aborted'.
+ * Errors carry a code: 'disk' (not enough space), 'checksum', 'http' (the server answered with an error, in `status`),
+ * 'network' or 'aborted'.
  */
 export async function downloadModel(dir, { model = MODEL, onProgress = () => {}, signal, fetchImpl = fetch, retries = 4, retryDelay = 2000 } = {}) {
   await fs.mkdir(dir, { recursive: true });
@@ -84,7 +111,8 @@ export async function downloadModel(dir, { model = MODEL, onProgress = () => {},
           const res = await fetchImpl(model.base + f.name, { headers: start ? { Range: `bytes=${start}-` } : {}, signal, redirect: 'follow' });
           // 206: resuming. 200: the server sent it all, so start over. 416: what's there is already complete or wrong.
           if (res.status === 416) { await fs.rm(part, { force: true }); done -= start; onProgress({ done, total }); throw fail('network', 'Range not satisfiable'); }
-          if (!res.ok || !res.body) throw fail('network', `HTTP ${res.status}`);
+          if (!res.ok) throw Object.assign(fail('http', `HTTP ${res.status}`), { status: res.status });
+          if (!res.body) throw fail('network', 'Empty answer');
           const resumed = res.status === 206 && start > 0;
           if (!resumed && start) { done -= start; start = 0; }
           // Each chunk is written before the next is read, so a dropped connection keeps everything that arrived.
@@ -103,7 +131,8 @@ export async function downloadModel(dir, { model = MODEL, onProgress = () => {},
         break;
       } catch (e) {
         if (signal?.aborted || e.name === 'AbortError') throw fail('aborted', 'Download stopped.');
-        if (attempt >= retries) throw e.code === 'checksum' ? e : fail('network', `Impossible de télécharger le modèle vocal (${e.message}).`);
+        const gone = e.status === 404 || e.status === 410; // asking again won't bring it back
+        if (attempt >= retries || gone) throw e.code === 'checksum' ? e : Object.assign(fail(e.code === 'http' ? 'http' : 'network', `Impossible de télécharger le modèle vocal (${e.message}).`), e.status ? { status: e.status } : {});
         await new Promise((r) => setTimeout(r, retryDelay * (attempt + 1)));
       }
     }

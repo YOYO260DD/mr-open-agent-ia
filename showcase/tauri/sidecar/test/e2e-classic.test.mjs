@@ -5,6 +5,7 @@
 // or home folder. Run: npm test (or node test/e2e-classic.test.mjs)
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
+import diagnostics from 'node:diagnostics_channel';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,6 +18,9 @@ process.env.JARVIS_FAKE_AGENT = fileURLToPath(new URL('./fakeagent.mjs', import.
 process.env.FAKE_LOG = path.join(tmp, 'fake-agent.log');
 process.env.JARVIS_BG = '1';
 const HANDS_OK = ['darwin', 'win32'].includes(process.platform);
+// Every process started from here on, by this test or by the code it tests, so the clean-up can wait for them all.
+const exits = [];
+diagnostics.subscribe('child_process', ({ process: child }) => exits.push(new Promise((r) => child.once('close', r))));
 
 // The fake hands helper (a .mjs runs on this Node): logs every call, and answers like the real one for one window.
 // texts.json: the window's text lines (a doc to fill in). canvas.json: a page drawn in a canvas (Google Docs): its
@@ -483,5 +487,9 @@ await cp('CP-5/CP-6 allowActions off: act_in_app and write refused with the Allo
   }
 });
 
+// The drawing from CP-9 is still watched: every 1.5 s the helper runs again and logs into tmp. Take the drawing down so
+// the watch starts nothing new, then wait for what's running.
+made.ink.clear();
+await Promise.all(exits);
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`e2e-classic tests: passed (${passed.length} critical paths)`);

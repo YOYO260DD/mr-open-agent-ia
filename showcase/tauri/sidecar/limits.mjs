@@ -8,7 +8,13 @@ const MIN = 60_000, HOUR = 60 * MIN;
 // How long a platform is left alone when the error doesn't say when it resets.
 export const COOLDOWN = { limit: 5 * MIN, credit: 60 * MIN, busy: 2 * MIN, auth: 10 * MIN, missing: 30 * MIN, down: 2 * MIN };
 
-const CREDIT = /insufficient[_ ]quota|credit balance|billing|payment required|\b402\b|out of credits?/i;
+const CREDIT = /insufficient[_ ]quota|credit balance|billing|payment required|\b402\b|out of credits?|credits? (?:are |is )?depleted/i;
+// Google words a used-up free allowance as "check your plan and billing details" (OpenAI says that when there's no
+// credit), so from Google only a 402 or its prepaid credits running out means the credit is gone.
+const GOOGLE_QUOTA = /RESOURCE_EXHAUSTED|Gemini API error \(429\)|generativelanguage\.googleapis\.com/i;
+const GOOGLE_CREDIT = /error \(402\)|payment required|credits? (?:are |is )?depleted/i;
+/** Does this error text mean the account has no credit left (not just a used-up allowance)? */
+export const outOfCredit = (text) => (GOOGLE_QUOTA.test(text) ? GOOGLE_CREDIT : CREDIT).test(text);
 const LIMIT = /usage.?limit|rate.?limit|\b429\b|too many requests|limit (?:has been |was )?(?:reached|exceeded|hit)|hit your (?:usage )?limit|you(?:'ve| have) (?:reached|hit)|exceeded (?:your|the) (?:current )?(?:quota|limit)|quota|resource.?exhausted|tokens? per (?:minute|day)|requests? per (?:minute|day)/i;
 const BUSY = /overloaded|\b529\b|\b503\b|service unavailable|at capacity|capacity/i;
 // Not a limit, but the platform can't be used right now.
@@ -68,7 +74,7 @@ export function resetAt(err, text, now = Date.now()) {
 export function limitFrom(err, now = Date.now()) {
   const text = textOf(err);
   if (!text) return null;
-  const kind = CREDIT.test(text) ? 'credit' : LIMIT.test(text) ? 'limit' : BUSY.test(text) ? 'busy' : AUTH.test(text) ? 'auth' : MISSING.test(text) ? 'missing' : DOWN.test(text) ? 'down' : null;
+  const kind = outOfCredit(text) ? 'credit' : LIMIT.test(text) ? 'limit' : BUSY.test(text) ? 'busy' : AUTH.test(text) ? 'auth' : MISSING.test(text) ? 'missing' : DOWN.test(text) ? 'down' : null;
   if (!kind) return null;
   const at = resetAt(err, text, now) ?? now + COOLDOWN[kind];
   return { kind, until: Math.min(now + 24 * HOUR, Math.max(now + 30_000, at)) };

@@ -45,7 +45,8 @@ cd jarvis/showcase/tauri
 ./build.sh
 ```
 
-- Needs Rust, Node.js 22+, [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+- Talking to it on Windows and Linux needs a processor with AVX2 (Intel Core from 2013, any AMD Ryzen); without one you can still type
+- Building needs Rust, Node.js 22+, [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ## How it works
 

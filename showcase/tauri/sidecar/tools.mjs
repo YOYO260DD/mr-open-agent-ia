@@ -559,7 +559,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
       const b = hits[0]?.bounds;
       if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) throw err;
       const words = String(hits[0].text ?? q).trim() || q;
-      if (!s.confirmed && isRiskyClick(words) && !(await confirm(`Click "${words}"? It could delete, pay, send or sign out.`, ctx))) {
+      if (!s.confirmed && isRiskyClick(words) && !(await confirm(`Cliquer sur « ${words} » ? Ça pourrait supprimer, payer, envoyer ou déconnecter.`, ctx))) {
         throw Object.assign(new Error(`${userName} said no, so I didn't click "${words}" (nothing after it ran either).`), { partial: i > 0 });
       }
       const before = err.done ?? plan.steps.slice(0, i).map((x) => x.do);
@@ -922,7 +922,7 @@ export function createTools({ allowActions, ui, ask, openUrl, onCommitments, foc
               if (!inThisPlan.has(kind) && !(key && allowedClicks.keys.has(key))) {
                 const where = appName === 'front' ? '' : ` in ${appName}`;
                 const covers = key ? ` Allow covers every "${kind}" click there for the rest of this request.` : '';
-                if (!(await confirm(`Click "${label}"${where}? It could delete, pay, send or sign out.${covers}`, ctx))) {
+                if (!(await confirm(`Cliquer sur « ${label} »${where} ? Ça pourrait supprimer, payer, envoyer ou déconnecter.${covers}`, ctx))) {
                   throw new Error(`${userName} said no, so I didn't click "${label}" (nothing after it ran either).`);
                 }
                 inThisPlan.add(kind);
@@ -1051,7 +1051,7 @@ A drawing stays until the user clears it or the window changes; your next drawin
         const cwd = fileDir() || workdir;
         const v = checkTerminalCommand(command) ?? classifyCommand(command, HOME, { exists: existsSync, cwd, own, readOnly: readOnly() }); // the terminal's fixed list holds here too
         if (v.level === BLOCK) throw new Error(`Blocked for safety: ${v.reason} Don't try to get around this; tell ${userName} what you wanted to do instead.`);
-        if (v.level === ASK && !(await confirm(`Run \`${command.length > 70 ? command.slice(0, 67) + '…' : command}\`?${v.reason ? ' ' + v.reason : ''}`, ctx))) {
+        if (v.level === ASK && !(await confirm(`Lancer \`${command.length > 70 ? command.slice(0, 67) + '…' : command}\` ?${v.reason ? ' ' + v.reason : ''}`, ctx))) {
           throw new Error(`${userName} said no, so the command didn't run.`);
         }
         const [sh, shArgs, shOpts] = shellFor(command);
@@ -1228,8 +1228,8 @@ A drawing stays until the user clears it or the window changes; your next drawin
         const replacing = list.filter((k) => readSkill(k.slug)).map((k) => k.slug);
         const cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
         const question = list.length === 1
-          ? `Install the skill "${list[0].name}" from ${list[0].from}? ${cut(list[0].description, 140)}${replacing.length ? ' It replaces the one you have.' : ''}`
-          : `Install ${list.length} skills from ${list[0].from.split('/').slice(0, 3).join('/')}: ${cut(list.map((k) => k.name).join(', '), 160)}?${replacing.length ? ` It replaces ${replacing.join(', ')}.` : ''}`;
+          ? `Installer la compétence « ${list[0].name} » depuis ${list[0].from} ? ${cut(list[0].description, 140)}${replacing.length ? ' Elle remplace la tienne.' : ''}`
+          : `Installer ${list.length} compétences depuis ${list[0].from.split('/').slice(0, 3).join('/')}: ${cut(list.map((k) => k.name).join(', '), 160)} ?${replacing.length ? ` Remplace ${replacing.join(', ')}.` : ''}`;
         // Always asked, Skip Allow or not: a skill is instructions the agent will follow later.
         if (!isYes(await ask({ placeholder: question, choices: ['Install', "Don't install"] }, ctx?.signal))) throw new Error(`${userName} said no, so nothing was installed.`);
         const done = [];

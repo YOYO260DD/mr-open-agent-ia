@@ -9,7 +9,7 @@ import path from 'node:path';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-datadir-test-'));
 process.env.JARVIS_DATA_DIR = path.join(TMP, 'import');
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
-const { migrateData, moveOldRoot, dataPaths, DATA_DIR, CONFIG_PATH, JARVIS_DIR } = await import('../datadir.mjs');
+const { migrateData, moveOldRoot, dataPaths, startData, DATA_DIR, CONFIG_PATH, JARVIS_DIR } = await import('../datadir.mjs');
 
 assert.equal(JARVIS_DIR, path.join(TMP, 'import', 'Jarvis'), 'JARVIS_DATA_DIR stands in for the home folder');
 assert.equal(DATA_DIR, path.join(TMP, 'import', 'Jarvis', 'Data'));
@@ -126,16 +126,20 @@ const full = {
   assert.equal(t.run({ agent: true }).legacy, false, 'and the new place once it exists');
 }
 
-// dataPaths resolves once per folder, migrating JARVIS_DATA_DIR's old layout (sidekick/ beside Jarvis/).
+// startData migrates JARVIS_DATA_DIR's old layout (sidekick/ beside Jarvis/); dataPaths alone only reads it in place.
 {
   const base = path.join(TMP, 'env');
   fs.mkdirSync(path.join(base, 'sidekick'), { recursive: true });
   fs.writeFileSync(path.join(base, 'sidekick', 'memory.json'), memory);
   fs.writeFileSync(path.join(base, 'sidekick.json'), settings);
-  const p = dataPaths({ JARVIS_DATA_DIR: base });
+  assert.equal(dataPaths({ JARVIS_DATA_DIR: base }).dir, path.join(base, 'sidekick'), 'read where it is');
+  assert.ok(!fs.existsSync(path.join(base, 'Jarvis')), 'and nothing moved');
+  assert.equal(startData({ JARVIS_DATA_DIR: base, JARVIS_AGENT: 'a1' }).legacy, true, "nor by a background agent's process");
+  assert.ok(!fs.existsSync(path.join(base, 'Jarvis')));
+  const p = startData({ JARVIS_DATA_DIR: base });
   assert.equal(p.dir, path.join(base, 'Jarvis', 'Data')); assert.ok(p.migrated);
   assert.equal(fs.readFileSync(path.join(p.dir, 'settings.json'), 'utf8'), settings);
-  assert.equal(dataPaths({ JARVIS_DATA_DIR: base }), p, 'resolved once');
+  assert.equal(dataPaths({ JARVIS_DATA_DIR: base }), p, 'and everything after uses the new place');
 }
 // Before the rename the folder was ~/Roamies: it becomes ~/Jarvis, whole, once; never over an existing ~/Jarvis.
 {

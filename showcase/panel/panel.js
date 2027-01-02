@@ -822,8 +822,10 @@
     };
     // 1. The mode.
     const mode = group('1. Mode', live ? `Un appel en mains libres avec ${openai ? 'OpenAI Realtime' : 'Gemini Live'} : coupe-moi la parole quand tu veux.` : 'J’écoute sur cet ordinateur, je réfléchis avec ton IA, puis je parle.', null,
-      picks('Voice mode', [['classic', 'Local'], ['live', 'Live']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
-        { classic: 'La reconnaissance vocale tourne sur ton ordinateur. Rien à payer pour écouter.', live: 'Un appel Gemini Live : très rapide, mais il faut une clé Gemini (facturée par Google).' }));
+      picks('Voice mode', [['classic', 'Local'], ...(state.liveOk === false ? [] : [['live', 'Live']])], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
+        { classic: 'La reconnaissance vocale tourne sur ton ordinateur. Rien à payer pour écouter.', live: 'Un appel en direct avec OpenAI ou Gemini : très rapide, mais il faut une clé, et c’est payant selon ton usage.' }),
+      // Where Live can't run it isn't offered; one picked on another computer says why it's Local.
+      state.liveOk === false ? el('p', { className: 'why wrap', textContent: state.liveWhy ? state.liveWhy : state.liveSaved ? 'Tu as choisi Live, mais il ne marche que sur Mac et Windows pour le moment. J’utilise le mode Local.' : 'Live, l’appel en mains libres, ne marche que sur Mac et Windows pour le moment.' }) : null);
     // 2. What the mode needs: Live, its key; Local, the speech model to download and staying in the background.
     const dl = v?.download;
     const setup = live
@@ -838,11 +840,11 @@
             el('select', { 'aria-label': 'Modèle OpenAI Realtime', 'data-k': 'realtimemodel', on: { change: (e) => act(`realtimemodel:${e.target.value}`) } },
               (state.realtimeModels ?? []).map((id) => el('option', { value: id, textContent: id, selected: id === state.realtimeModel }))))) : null)
       : !v ? group('2. Écoute', 'La saisie vocale n’est pas disponible sur cet ordinateur.', null)
-      : group('2. Sur cet ordinateur', dl ? `À télécharger : le modèle de reconnaissance vocale (${dl.size}). Une seule fois.` : 'Le modèle de reconnaissance vocale est prêt.', null,
+      : group('2. Sur cet ordinateur', dl?.why ? 'La reconnaissance vocale ne peut pas tourner ici.' : dl ? `À télécharger : le modèle de reconnaissance vocale (${dl.size}). Une seule fois.` : 'Le modèle de reconnaissance vocale est prêt.', null,
         toggle('Contrôle vocal', dl
-          ? (dl.status === 'downloading' ? `Téléchargement… ${dl.pct} %` : dl.status === 'error' ? 'Le téléchargement a échoué' : `Nécessite un téléchargement de ${dl.size}`)
+          ? (dl.why ? dl.why : dl.status === 'downloading' ? `Téléchargement… ${dl.pct} %` : dl.status === 'error' ? 'Le téléchargement a échoué' : `Nécessite un téléchargement de ${dl.size}`)
           : v.keys ? `Maintiens ${v.keys} pour parler` : 'Appuie sur ton raccourci pour parler', v.on, () => act('voice'), 'voice'),
-        dl && dl.status !== 'downloading' ? el('div', { className: 'links' }, link(dl.status === 'error' ? 'Réessayer le téléchargement' : `Télécharger (${dl.size})`, () => act('voicedl'), { k: 'voicedl' })) : null,
+        dl && !dl.why && dl.status !== 'downloading' ? el('div', { className: 'links' }, link(dl.status === 'error' ? 'Réessayer le téléchargement' : `Télécharger (${dl.size})`, () => act('voicedl'), { k: 'voicedl' })) : null,
         v.wake ? toggle('Rester à l’écoute en arrière-plan', needs(`Dis « Hey ${v.wakeName || 'Jarvis'} » pour me parler. Le micro reste allumé.`), v.wakeWord, () => act('wakeword'), 'wakeword') : null,
         null);
     // 3. What I say out loud, and with which voice.
@@ -851,6 +853,7 @@
         if (x === 'voice' && !hasKey) { ui.key = tts; render(`key-${tts}`); note(`Ajoute une clé ${T} pour m’entendre parler.`); return; }
         act(`replies:${x}`);
       }, 'replies', { text: 'Je réponds uniquement par écrit.', voice: `Je dis aussi mes réponses à voix haute${hasKey ? '' : `. Nécessite une clé ${T}`}.` }),
+      !live && state.voiceProblem && !(studio && state.studio && !state.studio.ok && !state.studio.checking) ? el('p', { className: 'why wrap late', role: 'status', textContent: state.voiceProblem }) : null,
       live ? null : el('p', { className: 'sub', textContent: 'Voix' }),
       live ? null : picks('Fournisseur de voix', Object.entries(TTS_NAMES), tts, (x) => {
         if (x !== 'voicestudio' && !state[`${x}Key`]) { ui.key = x; note(`Ajoute une clé ${TTS_NAMES[x]} pour m’entendre parler.`); }
@@ -1467,8 +1470,12 @@
         { name: 'everything', remote: false, where: 'npx -y @modelcontextprotocol/server-everything', enabled: true, state: 'error', toolCount: 0, error: 'spawn npx ENOENT' },
         { name: 'files', remote: false, where: 'npx -y @modelcontextprotocol/server-filesystem ~/Desktop', enabled: false, state: 'off', toolCount: 0, error: null }],
       name: 'JARVIS', look: 'jarvis', looks: [['jarvis', 'JARVIS'], ['glayos', 'GlayOS'], ['ultren', 'Ultren'], ['sarah', 'Sarah'], ['adrian', 'Adrian'], ['rita', 'Rita X']],
+      // ?nolive: a computer that can't run Live, with Live saved.
+      liveOk: !q.has('nolive'), liveSaved: q.has('nolive'),
       size: 'default', sizes: [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']],
       replies: 'voice', fishKey: true, fishModel: 'drama-3', fishFree: false,
+      // ?voiceproblem: the voice failed on the last reply.
+      voiceProblem: q.has('voiceproblem') ? "Ma voix ne marche pas pour le moment : Gemini limite les demandes (l’offre gratuite est peut-être épuisée). Je réponds par écrit." : null,
       // ?tts=gemini: Gemini as the voice, its key saved.
       tts: new URLSearchParams(location.search).get('tts') === 'gemini' ? 'gemini' : 'fish', geminiKey: new URLSearchParams(location.search).get('tts') === 'gemini', geminiVoice: 'Kore',
       geminiVoices: [['Zephyr', 'Bright'], ['Puck', 'Upbeat'], ['Charon', 'Informative'], ['Kore', 'Firm']].map(([id, style]) => ({ id, style })),

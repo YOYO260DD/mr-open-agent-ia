@@ -158,7 +158,7 @@ if (process.platform === 'darwin') {
   assert.equal(asks.length, 0);
   await assert.rejects(install.execute({ source: 'o/r', skill: 'zz' }, {}), /Test said no, so nothing was installed/);
   assert.equal(asks.length, 1, 'asked, Skip Allow or not');
-  assert.match(asks[0].placeholder, /Install the skill "zz test skill" from github\.com\/o\/r\/zz\? Only for this test/);
+  assert.match(asks[0].placeholder, /Installer la compétence « zz test skill » depuis github\.com\/o\/r\/zz \? Only for this test/);
   assert.deepEqual(asks[0].choices, ['Install', "Don't install"]);
   console.log('install_skill asks tests: passed');
 }

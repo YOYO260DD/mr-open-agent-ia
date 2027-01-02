@@ -125,6 +125,7 @@ pub fn hands_off(exe: &str) -> Option<&'static str> {
         return None;
     }
     Some(match exe.as_str() {
+        "" => "an app whose program can't be read", // no name to go by: refuse rather than guess it's safe
         "cmd" => "Command Prompt",
         "powershell" | "powershell_ise" | "pwsh" => "PowerShell",
         "windowsterminal" | "openconsole" => "Windows Terminal",
@@ -136,6 +137,8 @@ pub fn hands_off(exe: &str) -> Option<&'static str> {
         "hyper" => "Hyper",
         "tabby" => "Tabby",
         "warp" => "Warp",
+        "rio" => "Rio",
+        "kitty" => "kitty",
         "putty" => "PuTTY",
         "regedit" => "Registry Editor",
         "mmc" => "Management Console",
@@ -820,6 +823,7 @@ pub fn self_test() -> Vec<(&'static str, bool)> {
         ("cmd++ zooms in, ctrl+end goes to the end", parse_combo("cmd++") == Some((MOD_CTRL | MOD_SHIFT, 0xBB)) && parse_combo("ctrl+end") == Some((MOD_CTRL, 0x23))),
         ("unknown keys fail", parse_combo("cmd+banana").is_none() && parse_combo("").is_none()),
         ("terminals and password apps are hands-off", hands_off("cmd") == Some("Command Prompt") && hands_off("WindowsTerminal").is_some() && hands_off("KeePassXC").is_some()),
+        ("Rio, kitty and an app whose program can't be read are hands-off", hands_off("rio").is_some() && hands_off("kitty").is_some() && hands_off("").is_some()),
         ("everyday apps aren't", hands_off("notepad").is_none() && hands_off("msedge").is_none()),
         ("a checked terminal act allows the shells only", {
             TERMINAL_OK.store(true, std::sync::atomic::Ordering::Relaxed);

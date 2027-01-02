@@ -7,7 +7,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canLive } from '../platform.mjs';
 
+const PICK = canLive(process.platform) ? 'live' : 'classic'; // Live is refused where it can't run (livesupport.test.mjs)
 const SIDEKICK = fileURLToPath(new URL('../sidekick.mjs', import.meta.url));
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-setup-'));
 const data = path.join(home, 'data');
@@ -68,16 +70,16 @@ try {
     assert.equal(st.voiceMode, 'classic', 'CP-11: Classic until Live is picked');
     s.send({ type: 'ob_step', step: 3 });
     s.send({ type: 'ob_voicemode', mode: 'live' });
-    const live = await s.next((m) => isState(m) && m.msg.voiceMode === 'live', 'CP-11: Live pick echoed in state');
-    assert.equal(live.msg.voiceMode, 'live');
-    await saved((c) => c.onboardStep === 3 && c.voiceMode === 'live', 'CP-11: the step and the Live pick are saved as onboardStep and voiceMode');
+    const live = await s.next((m) => isState(m) && m.msg.voiceMode === PICK, 'CP-11: Live pick echoed in state');
+    assert.equal(live.msg.voiceMode, PICK);
+    await saved((c) => c.onboardStep === 3 && (c.voiceMode ?? 'classic') === PICK, 'CP-11: the step and the Live pick are saved as onboardStep and voiceMode');
     await s.stop();
 
     const again = start();
     await again.next((m) => m.type === 'onboarding', 'CP-11: setup reopens while unfinished');
     const back = await hello(again);
     assert.equal(back.step, 3, 'CP-11: a restart resumes at onboardStep');
-    assert.equal(back.voiceMode, 'live', 'CP-11: the Live pick survives a restart');
+    assert.equal(back.voiceMode, PICK, 'CP-11: the Live pick survives a restart');
     again.send({ type: 'ob_voicemode', mode: 'classic' });
     await again.next((m) => isState(m) && m.msg.voiceMode === 'classic', 'CP-11: back to Classic');
     again.send({ type: 'ob_done' });
@@ -85,7 +87,7 @@ try {
     assert.equal(c.onboarded, true, 'CP-11: finishing sets onboarded');
     assert.equal(c.onboardStep, 0, 'CP-11: and resets the step');
     assert.ok(c.setupVersion >= 1, 'CP-11: and records the setup version');
-    assert.equal(c.voiceMode, 'classic');
+    assert.equal(c.voiceMode ?? 'classic', 'classic');
     await again.stop();
 
     const done = start();
@@ -160,7 +162,7 @@ try {
     const from = s.out.length;
     s.send({ type: 'ob_geminikey', key: BAD });
     const said = await s.next((m) => m.type === 'onboard' && m.msg?.kind === 'fish' && m.msg.ok === false, 'CP-12: bad voice key refused', from);
-    assert.match(said.msg.error, /doesn't look like a Gemini key/, 'CP-12: a malformed key gets a fix-it message');
+    assert.match(said.msg.error, /ne ressemble pas à une clé Gemini/, 'CP-12: a malformed key gets a fix-it message');
     await settle();
     const secretsFile = path.join(data, 'Jarvis', 'Data', 'test-secrets.json');
     assert.ok(!fs.existsSync(secretsFile) || !fs.readFileSync(secretsFile, 'utf8').includes(BAD), 'CP-12: a refused key is not stored');

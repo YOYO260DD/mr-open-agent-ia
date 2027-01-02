@@ -8,9 +8,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { redactKeys } from './diagnostics.mjs';
 import { BLOCK, checkFetch, checkRead, checkSkill } from './safety.mjs';
-import { jarvisRoot } from './store.mjs';
+import { followPaths } from './datadir.mjs';
 
-export const SKILLS_DIR = path.join(jarvisRoot(), 'Skills');
+export let SKILLS_DIR;
+followPaths((p) => { SKILLS_DIR = path.join(p.root, 'Skills'); });
 export const MAX_SKILLS = 60, MAX_STEPS = 6000, MAX_DESC = 200;
 
 /** A name → its folder name: lower case, a-z 0-9 and dashes, at most 48 characters; '' when nothing is left. */

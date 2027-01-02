@@ -28,6 +28,21 @@ pub struct Held {
     pub altgr: bool,
 }
 
+/// Whether the privacy switches that cover desktop apps are off, from their registry values: "Microphone access" (the
+/// whole PC) and "Let desktop apps access your microphone" (NonPackaged). The one between them in Settings, "Let apps
+/// access your microphone", is for Microsoft Store apps, so it isn't asked about (#71). A missing value isn't a no.
+/// <https://support.microsoft.com/help/4468232>
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn consent_off(device: Option<&str>, desktop_apps: Option<&str>) -> bool {
+    [device, desktop_apps].into_iter().flatten().any(|v| v.eq_ignore_ascii_case("Deny"))
+}
+
+/// Whether the microphone can be used. Switches that say no are checked against the microphone itself (`opens`), which
+/// is only tried then.
+pub fn mic_usable(switched_off: bool, opens: impl FnOnce() -> bool) -> bool {
+    !switched_off || opens()
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
@@ -67,21 +82,21 @@ mod imp {
         (0x08..=0xFE).filter(|vk| !matches!(vk, 0x10..=0x12 | 0x5B | 0x5C | 0xA0..=0xA5)).any(down)
     }
 
-    /// Windows has no prompt for desktop apps: the microphone is either allowed or switched off in
-    /// Settings > Privacy & security > Microphone (for the whole PC, for this user, or for desktop apps).
-    pub fn mic_allowed() -> bool {
+    /// Whether Windows' settings say the microphone is off for desktop apps (consent_off). Only a hint: the settings
+    /// can disagree with what Windows does, so mic_usable has the last word.
+    pub fn mic_switched_off() -> bool {
         use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
         const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
         let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-        let denied = |root: HKEY, sub: &str| {
+        let value = |root: HKEY, sub: &str| {
             let (sub, name) = (wide(sub), wide("Value"));
             let mut buf = [0u16; 16];
             let mut size = (buf.len() * 2) as u32;
             // SAFETY: valid NUL-terminated strings and a buffer whose byte size is passed in `size`.
             let rc = unsafe { RegGetValueW(root, sub.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut size) };
-            rc == 0 && String::from_utf16_lossy(&buf[..(size as usize / 2).saturating_sub(1)]).eq_ignore_ascii_case("Deny")
+            (rc == 0).then(|| String::from_utf16_lossy(&buf[..(size as usize / 2).saturating_sub(1)]))
         };
-        !(denied(HKEY_LOCAL_MACHINE, KEY) || denied(HKEY_CURRENT_USER, KEY) || denied(HKEY_CURRENT_USER, &format!(r"{KEY}\NonPackaged")))
+        consent_off(value(HKEY_LOCAL_MACHINE, KEY).as_deref(), value(HKEY_CURRENT_USER, &format!(r"{KEY}\NonPackaged")).as_deref())
     }
 }
 
@@ -155,8 +170,8 @@ mod imp {
     }
 
     /// No privacy switch to read: PipeWire and PulseAudio hand the microphone to desktop apps.
-    pub fn mic_allowed() -> bool {
-        true
+    pub fn mic_switched_off() -> bool {
+        false
     }
 }
 
@@ -170,8 +185,8 @@ mod imp {
     pub fn other_key_down() -> bool {
         false
     }
-    pub fn mic_allowed() -> bool {
-        true
+    pub fn mic_switched_off() -> bool {
+        false
     }
 }
 
@@ -191,6 +206,23 @@ mod tests {
         assert_eq!(m(&["control"]), None);
         assert_eq!(m(&["control", "option", "shift"]), None);
         assert_eq!(m(&["control", "hyper"]), None);
+    }
+
+    #[test]
+    fn only_the_switches_for_desktop_apps_turn_the_microphone_off() {
+        assert!(!consent_off(Some("Allow"), Some("Allow")));
+        assert!(!consent_off(None, None), "nothing saved yet");
+        assert!(consent_off(Some("Deny"), Some("Allow")), "off for the whole PC");
+        assert!(consent_off(Some("Allow"), Some("deny")), "off for desktop apps");
+        assert!(consent_off(None, Some("Deny")));
+        assert!(!consent_off(Some("Prompt"), None));
+    }
+
+    #[test]
+    fn a_microphone_that_opens_beats_a_switch_that_says_no() {
+        assert!(mic_usable(true, || true), "#71: the setting was stale");
+        assert!(!mic_usable(true, || false));
+        assert!(mic_usable(false, || panic!("not opened when nothing says no")));
     }
 
     #[test]

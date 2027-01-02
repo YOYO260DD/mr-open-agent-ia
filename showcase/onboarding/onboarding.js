@@ -142,6 +142,8 @@
   // Ask About an Area and circling while talking: macOS and Windows (the sidecar says which this computer has).
   const canSnap = () => state?.snap ?? isMac();
   const canCircle = () => state?.circle ?? isMac();
+  // Voice is on and this processor can run it (#110). A speech model still to download counts.
+  const voiceRuns = () => !!state?.voice && !state.voiceModel?.unsupported;
   const MODE = new URLSearchParams(location.search).get('mode');
   const at = (name) => STEPS[cur]?.name === name;
 
@@ -172,7 +174,7 @@
         const vm = state?.voiceModel;
         if (!state?.voice || !vm) return [];
         return [
-          { id: 'mic', title: 'Microphone', desc: this.sys.input === false ? 'Aucun micro détecté. Branches-en un.' : 'Pour que tu puisses me parler.', pane: 'privacy-microphone' },
+          ...(vm.unsupported ? [] : [{ id: 'mic', title: 'Microphone', desc: this.sys.input === false ? 'Aucun micro détecté. Branches-en un.' : 'Pour que tu puisses me parler.', pane: 'privacy-microphone' }]),
           { id: 'voice', title: 'Ma voix', desc: vm.status === 'error' ? vm.error : vm.status === 'downloading' ? `Téléchargement de ${vm.size}. Tu peux continuer.` : vm.status === 'ready' ? `La voix reste sur ${thisPC()}.` : `Téléchargement unique, ${vm.size}. La voix reste sur ce PC.` },
         ];
       }
@@ -194,8 +196,8 @@
       if (id === 'screen' && this.sys.screen === 'granted') return this.shot === 'ok' ? 'granted' : 'unknown';
       return this.sys[id] ?? 'unknown';
     },
-    // A voice download that's under way counts: it carries on after the guide closes.
-    done() { return this.rows().every((r) => this.status(r.id) === 'granted' || (r.id === 'voice' && state.voiceModel.status === 'downloading')); },
+    // A voice download that's under way counts: it carries on after the guide closes. So does voice that can't run here.
+    done() { return this.rows().every((r) => this.status(r.id) === 'granted' || (r.id === 'voice' && (state.voiceModel.status === 'downloading' || state.voiceModel.unsupported))); },
     async allow(r) {
       if (r.id === 'voice') { send({ type: 'ob_voice_model' }); act('hype'); quip('Téléchargement en cours ! Continue', 3); return; }
       this.waiting = r.id; this.asked[r.id] = true; this.render();
@@ -244,13 +246,14 @@
     render() {
       const list = $('perm-rows');
       const rows = this.rows();
-      $('perm-lead').textContent = isMac() ? 'Utilisé seulement quand tu me demandes quelque chose.' : rows.length ? `Un seul téléchargement pour que je t’entende. Ta voix ne quitte jamais ${thisPC()}.` : 'Rien à autoriser ici. Juste un choix ci-dessous.';
+      $('perm-lead').textContent = isMac() ? 'Utilisé seulement quand tu me demandes quelque chose.' : rows.length && voiceRuns() ? `Un seul téléchargement pour que je t’entende. Ta voix ne quitte jamais ${thisPC()}.` : 'Rien à autoriser ici. Juste un choix ci-dessous.';
       const firstPending = rows.find((r) => this.status(r.id) !== 'granted');
       list.replaceChildren(...rows.map((r) => {
         const st = this.status(r.id);
         let side;
         if (r.id === 'voice' && st === 'granted') side = okMark('Prêt');
         else if (r.id === 'voice' && state.voiceModel.status === 'downloading') side = dlMeter(state.voiceModel);
+        else if (r.id === 'voice' && state.voiceModel.unsupported) side = el('span'); // nothing to retry
         else if (r.id === 'voice') side = el('button', { className: `px btn ${state.voiceModel.status === 'error' ? 'ghost' : 'primary'}`, type: 'button', textContent: state.voiceModel.status === 'error' ? 'Réessayer' : 'Télécharger', onclick: () => this.allow(r) });
         else if (r.id === 'screen' && this.shot === 'checking') side = el('span', { className: 'waiting', textContent: 'Vérification…' });
         else if (r.id === 'screen' && this.shot === 'failed') side = el('span', { className: 'pair' },
@@ -265,7 +268,7 @@
         else if (!isMac()) side = el('span', { className: 'waiting', textContent: 'Vérification…' });
         else side = el('button', { className: 'px btn primary', type: 'button', textContent: 'Autoriser', onclick: () => this.allow(r) });
         const li = el('li', { className: `px row${st === 'granted' ? ' granted' : r === firstPending ? ' focus' : ''}`, id: `perm-${r.id}` },
-          el('div', {}, el('h2', { textContent: r.title }), el('p', { textContent: r.desc, title: r.desc, className: r.bad || (r.id === 'voice' && state.voiceModel.status === 'error') ? 'bad' : '' })), side);
+          el('div', {}, el('h2', { textContent: r.title }), el('p', { textContent: r.desc, title: r.desc, className: r.bad || (r.id === 'voice' && state.voiceModel.status === 'error') ? `bad${state.voiceModel?.unsupported ? ' wrap' : ''}` : '' })), side);
         return li;
       }));
       // Not an OS permission, but the agent's other half: settle it here too.
@@ -311,7 +314,7 @@
       setTimeout(() => {
         if (!at('perms')) return;
         const left = perms.rows().filter((r) => perms.status(r.id) !== 'granted').length;
-        if (!isMac()) quip(left === 0 ? 'Déjà réglé !' : perms.status('mic') === 'denied' ? 'Débloque le micro' : 'Prends ma voix !');
+        if (!isMac()) quip(left === 0 ? 'Déjà réglé !' : !voiceRuns() ? 'Tu peux m’écrire' : perms.status('mic') === 'denied' ? 'Débloque le micro' : 'Prends ma voix !');
         else quip(left === 0 ? 'Déjà réglé !' : left === 1 ? 'Plus qu’un à autoriser' : 'Clique sur Autoriser pour chacun');
       }, 900);
       const tick = async () => {
@@ -382,6 +385,7 @@
         b.onclick = () => ai.pickVersion(id);
         return b;
       }));
+      $('ai-version').hidden = state?.liveOk === false; // Live can't run here: nothing to pick, Classic it is
       if (kept) $('ai-version').querySelector('[aria-checked="true"]')?.focus();
       $('ai-lead').textContent = live ? (ai.geminiOn() ? "Live passe par Gemini. Ta clé Gemini est connectée, tout est prêt." : 'Live passe par Gemini. Colle une clé API Gemini, elle est gratuite.')
         : ai.mode === 'key' ? 'Choisis d’où vient ta clé, puis colle-la.' : "Connecte-toi avec un compte IA que tu as. Tu utilises GG Coder ? Tu es déjà connecté.";
@@ -496,10 +500,10 @@
     },
     enter() {
       ai.render();
-      setTimeout(() => at('ai') && quip(ai.ready() ? 'Déjà connecté !' : 'Classique ou Live ?'), 700);
+      setTimeout(() => at('ai') && quip(ai.ready() ? 'Déjà connecté !' : state?.liveOk === false ? 'Choisis-en une !' : 'Classique ou Live ?'), 700);
       if (ai.ready()) setTimeout(() => at('ai') && act('hype'), 900);
       else poseFn = POSE.point(1.7, 0.05);
-      aim($('ai-version'));
+      aim($(state?.liveOk === false ? 'providers' : 'ai-version'));
     },
     // A sign-in carries on after leaving the step; it's only cancelled by the card or the timeout.
     leave() { if (!ai.busy) poseFn = null; },
@@ -622,7 +626,7 @@
       $('fish-save').disabled = replies.saving;
       $('fish-save').textContent = replies.saving ? 'Vérification…' : 'Enregistrer';
       // Talking hands-free (needs voice): open the mic for an answer, and wake on "Hey Jarvis" where there's a wake word.
-      $('talk-rows').hidden = !state?.voice;
+      $('talk-rows').hidden = !voiceRuns();
       $('wake-row').hidden = !(state?.wakeOk ?? isMac());
       $('autolisten-switch').setAttribute('aria-checked', String(!!state?.autoListen));
       $('wake-switch').setAttribute('aria-checked', String(!!state?.wakeWord));
@@ -709,6 +713,8 @@
   const PC_CHORDS = [['control', 'option'], ['control', 'shift']];
   const chords = () => (isMac() ? MAC_CHORDS : PC_CHORDS);
   const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+  // The microphone was refused: the Mac helper's word for it, and the Windows helper's (what Windows answered).
+  const micRefused = (msg) => msg.code === 'permission' || msg.reason === 'blocked';
   const voice = {
     level: 0, target: 0, bars: [], listening: false,
     drawMeter(dt) {
@@ -739,8 +745,8 @@
       } else if (msg.type === 'state' && msg.state === 'idle') { voice.listening = false; if (poseFn) poseFn = null; }
       else if (msg.type === 'error') {
         voice.listening = false; poseFn = null;
-        heard.textContent = msg.code === 'permission' ? 'J’ai besoin du micro (étape 2) pour t’entendre.' : msg.code === 'nothing_heard' ? 'Je n’ai pas compris. Tu peux réessayer ?' : 'Un problème est survenu. Tu peux réessayer ?';
-        quip(msg.code === 'permission' ? 'Je ne t’entends pas encore' : 'Encore ?');
+        heard.textContent = micRefused(msg) ? 'J’ai besoin du micro (étape 2) pour t’entendre.' : msg.code === 'nothing_heard' ? 'Je n’ai pas compris. Tu peux réessayer ?' : 'Un problème est survenu. Tu peux réessayer ?';
+        quip(micRefused(msg) ? 'Je ne t’entends pas encore' : 'Encore ?');
       }
       // Wayland: the Talk button turns into Send while it listens.
       if (bind() && msg.type === 'state') keys.tryLabel();
@@ -776,7 +782,8 @@
       }));
       keys.tryLabel();
       $('snap-line').hidden = !canSnap() || !k.snap;
-      $('draw-tip').hidden = !canCircle();
+      $('talk-hint').hidden = !voiceRuns();
+      $('draw-tip').hidden = !canCircle() || !voiceRuns();
       for (const w of ['summon', 'snap']) if (keys.recording !== w && k[w]) fillCaps($(`${w}-caps`), accelCaps(k[w]));
       nav();
     },
@@ -797,7 +804,7 @@
     tryLabel() {
       const k = state?.keys, vm = state?.voiceModel; if (!k) return;
       const tl = $('try-label');
-      if (!isMac() && vm && vm.status !== 'ready') tl.replaceChildren(vm.status === 'downloading' ? `Essaie dès que ma voix sera téléchargée (${pctOf(vm)} %).` : 'Télécharge ma voix à l’étape 2 pour essayer.');
+      if (!isMac() && vm && vm.status !== 'ready') tl.replaceChildren(vm.unsupported ? 'La voix demande un processeur plus récent, donc tu m’écris.' : vm.status === 'downloading' ? `Essaie dès que ma voix sera téléchargée (${pctOf(vm)} %).` : 'Télécharge ma voix à l’étape 2 pour essayer.');
       // Once talking worked, the next try teaches drawing (circle something while holding the keys).
       else if (canCircle() && keys.heard && !keys.drew) tl.replaceChildren('Maintenant, maintiens ', capsEl(capsFor(k.talk)), ' et entoure quelque chose en posant ta question');
       // Wayland: a button stands in for the talk shortcut, which may not be bound yet.
@@ -820,7 +827,7 @@
       poseFn = null;
       keys.render();
     },
-    enter() { keys.render(); aim($('chords')); setTimeout(() => at('keys') && quip(state?.voice ? 'Essaie de me parler !' : 'Tes raccourcis'), 700); },
+    enter() { keys.render(); aim($('chords')); setTimeout(() => at('keys') && quip(voiceRuns() ? 'Essaie de me parler !' : 'Tes raccourcis'), 700); },
     leave() { if (keys.recording) keys.stop(); poseFn = null; voice.listening = false; },
   };
   // Drawing, shown not told: a cursor holding the talk keys circles Jarvis and the loop snaps shut, like the
@@ -829,7 +836,7 @@
   const penDemo = {
     t: 0, eye: null, keysFor: '',
     LOOP: 6, START: 0.4, DRAW: 1.7,
-    on: () => at('keys') && canCircle() && !!state?.voice && !keys.recording && !voice.listening && !sidekick.hidden,
+    on: () => at('keys') && canCircle() && voiceRuns() && !keys.recording && !voice.listening && !sidekick.hidden,
     // A hand-drawn loop: starts top left, goes clockwise, a little wobbly, and overlaps its start before it closes.
     points(r) {
       const pts = [], a0 = -2.3, span = Math.PI * 2 + 0.35, n = 80;
@@ -990,7 +997,7 @@
       const recap = $('recap');
       recap.replaceChildren();
       const b = bind();
-      if (state?.voice && k) recap.append(el('dt', {}, capsEl(b ? ['Ta touche pour parler'] : capsFor(k.talk))), el('dd', { textContent: b ? 'Appuie pour me parler, ré-appuie pour envoyer' : canCircle() ? 'Maintiens pour me parler. Entoure quelque chose pour le marquer' : 'Maintiens pour me parler' }));
+      if (voiceRuns() && k) recap.append(el('dt', {}, capsEl(b ? ['Ta touche pour parler'] : capsFor(k.talk))), el('dd', { textContent: b ? 'Appuie pour me parler, ré-appuie pour envoyer' : canCircle() ? 'Maintiens pour me parler. Entoure quelque chose pour le marquer' : 'Maintiens pour me parler' }));
       if (k?.write && !b) recap.append(el('dt', {}, capsEl(capsFor(k.write))), el('dd', { textContent: 'Appuie, puis écris-moi' }));
       if (k) recap.append(el('dt', {}, capsEl(b ? ['Ta touche pour m’afficher'] : accelCaps(k.summon))), el('dd', { textContent: 'M’afficher ou me masquer' }));
       if (k?.snap && canSnap()) recap.append(el('dt', {}, capsEl(accelCaps(k.snap))), el('dd', { textContent: 'Poser une question sur une zone de l’écran' }));
@@ -1222,7 +1229,7 @@
       } else if (msg.type === 'error') {
         talk.classList.remove('on'); input.placeholder = 'Écris ta réponse…'; input.value = chat.before;
         poseFn = POSE.wait();
-        quip(msg.code === 'permission' ? 'Je ne t’entends pas encore' : 'Pas compris');
+        quip(micRefused(msg) ? 'Je ne t’entends pas encore' : 'Pas compris');
       }
       nav();
     },
@@ -1446,7 +1453,7 @@
       case 'mode': if (msg.mode === 'chat' && !at('chat')) { const i = STEPS.findIndex((s) => s.name === 'chat'); if (i >= 0) go(i); } break;
       case 'voice_model':
         if (!state) break;
-        state.voiceModel = { status: msg.status, done: msg.done, total: msg.total, error: msg.error, size: msg.size };
+        state.voiceModel = { status: msg.status, done: msg.done, total: msg.total, error: msg.error, size: msg.size, unsupported: msg.unsupported };
         if (at('perms')) perms.progress();
         if (at('keys')) keys.tryLabel();
         break;
@@ -1473,7 +1480,7 @@
       replies: q.get('replies') === 'voice' ? 'voice' : 'text', fishKey: q.get('fish') === '1',
       bind: q.get('session') === 'wayland' ? Object.fromEntries(['summon', 'talk', 'ask', 'list', 'panel'].map((k) => [k, `'/home/sam/Apps/Jarvis 0.1.33.AppImage' --${k}`])) : null,
       // &voicemode=live: Live picked in an earlier run (the Gemini key field shows straight away).
-      voiceMode: q.get('voicemode') === 'live' ? 'live' : 'classic',
+      voiceMode: q.get('voicemode') === 'live' ? 'live' : 'classic', liveOk: (q.get('platform') || 'darwin') === 'darwin',
       tts: q.get('tts') === 'gemini' ? 'gemini' : 'fish', geminiKey: q.get('gemini') === '1', geminiVoice: 'Kore', liveVoice: 'Kore',
       geminiVoices: [['Zephyr', 'Bright'], ['Puck', 'Upbeat'], ['Charon', 'Informative'], ['Kore', 'Firm']].map(([id, style]) => ({ id, style })),
       keys: q.get('platform') === 'win32' ? { talk: ['control', 'option'], write: ['control', 'shift'], summon: 'Control+Shift+KeyS', snap: 'Control+Shift+KeyA' } : { talk: ['control', 'option'], write: win ? ['control', 'shift'] : ['option', 'command'], summon: 'Control+Alt+KeyS', snap: 'Control+Alt+KeyA' }, connected: null,

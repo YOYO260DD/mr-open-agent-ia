@@ -25,7 +25,24 @@ pub(crate) fn voice_binary() -> Option<PathBuf> {
     helper_binary("jarvis-voice")
 }
 
+/// Whether the voice helper would crash on this processor. The ONNX Runtime it links (ort's prebuilt one) needs
+/// x86-64-v3 (<https://ort.pyke.io/misc/prebuilt-binaries>). Without it the helper dies with an illegal instruction even
+/// for --perms, which loads no model (#68), so it's asked here rather than in the helper. The Mac helper has no such part.
+#[cfg(all(target_arch = "x86_64", not(target_os = "macos")))]
+pub(crate) fn old_cpu() -> bool {
+    use std::is_x86_feature_detected as has;
+    !(has!("avx2") && has!("bmi1") && has!("bmi2") && has!("f16c") && has!("fma") && has!("lzcnt") && has!("movbe"))
+}
+
+#[cfg(not(all(target_arch = "x86_64", not(target_os = "macos"))))]
+pub(crate) fn old_cpu() -> bool {
+    false
+}
+
 pub(crate) fn start_voice(app: &AppHandle) {
+    if old_cpu() {
+        return; // the sidecar says why (JARVIS_OLD_CPU)
+    }
     let state = app.state::<Voice>();
     if state.0.lock().unwrap().is_some() {
         return;

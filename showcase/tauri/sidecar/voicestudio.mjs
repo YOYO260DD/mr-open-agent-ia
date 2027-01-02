@@ -42,7 +42,7 @@ export const STUDIO_MESSAGES = {
  * Is VoiceStudio up (and really VoiceStudio), is its selected engine usable, and which voices are saved there?
  * Never throws. { ok, reason, message, engine, engineName, voices: [{ id, name }] }
  */
-export async function studioStatus({ fetchImpl = fetch, base = studioUrl(), timeout = 3000 } = {}) {
+export async function studioStatus({ fetchImpl = fetch, base = studioUrl(), timeout = 3000, enginesTimeout = 15000 } = {}) {
   let r;
   try { r = await fetchImpl(`${base}/health`, { signal: AbortSignal.timeout(timeout) }); }
   catch { return { ok: false, reason: 'offline', message: STUDIO_MESSAGES.offline }; }
@@ -53,7 +53,7 @@ export async function studioStatus({ fetchImpl = fetch, base = studioUrl(), time
   if (!r.ok) return { ok: false, reason: 'error', message: `${STUDIO_MESSAGES.error} (HTTP ${r.status}).` };
 
   let engines;
-  try { engines = await (await fetchImpl(`${base}/engines/tts`, { signal: AbortSignal.timeout(timeout) })).json(); }
+  try { engines = await (await fetchImpl(`${base}/engines/tts`, { signal: AbortSignal.timeout(enginesTimeout) })).json(); }
   catch { return { ok: false, reason: 'error', message: `${STUDIO_MESSAGES.error}: it didn't say which engine it uses.` }; }
   const row = (engines?.backends ?? []).find((b) => b.id === engines?.active);
   // Its built-in engine is called "VoiceStudio (k2-fsa/OmniVoice, …)": name the model then, not the app again.

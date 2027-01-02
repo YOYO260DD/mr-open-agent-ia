@@ -130,7 +130,8 @@
     // The question goes in the placeholder, so the bubble reads "Paste your API key…" until you type.
     const question = m.prompt || m.placeholder || '';
     // A yes/no: Allow answers yes, any other button no. The field only takes keys then (Y, N, Tab, arrows, Enter).
-    const choices = Array.isArray(m.choices) && m.choices.length ? m.choices.map(String) : null;
+    const BOUTONS = { Allow: 'Autoriser', "Don't allow": 'Refuser', Install: 'Installer', "Don't install": 'Ne pas installer' };
+    const choices = Array.isArray(m.choices) && m.choices.length ? m.choices.map((c) => BOUTONS[c] ?? String(c)) : null;
     const h = capR() && choices && !m.mask
       ? N().prompt(question, choices, (i) => finishAsk(i === 0 ? 'yes' : null))
       : a.prompt({ placeholder: question, mask: m.mask, onPress: focusField, choices, onChoose: (i) => finishAsk(i === 0 ? 'yes' : null) });
@@ -380,8 +381,8 @@
         // The real window being captured, in global screen points → this overlay's coordinates.
         const job = current?.id === e.id ? current : jobs.find((j) => j.id === e.id);
         if (!job || !e.window?.bounds) break;
-        const [x, y, w, h] = e.window.bounds, o = Jarvis.origin ?? { x: 0, y: 0 };
-        const rect = [x - o.x, y - o.y, x - o.x + w, y - o.y + h];
+        const [x, y, w, h] = e.window.bounds, o = Jarvis.origin ?? { x: 0, y: 0 }, k = o.k ?? 1;
+        const rect = [(x - o.x) * k, (y - o.y) * k, (x - o.x + w) * k, (y - o.y + h) * k];
         job.target = rect; job.targetName = e.window.app;
         job.h?.target(rect, e.window.app);
         break;
@@ -552,7 +553,7 @@
       // step takes the real cursor; the Sidekick hops there in its cursor form instead of chasing the cursor.
       const hand = getAgent().hand;
       if (m.step) {
-        const [x, y, w, h] = m.step.bounds, o = Jarvis.origin ?? { x: 0, y: 0 }, px = x + w / 2 - o.x, py = y + h / 2 - o.y;
+        const [x, y, w, h] = m.step.bounds, o = Jarvis.origin ?? { x: 0, y: 0 }, k = o.k ?? 1, px = (x + w / 2 - o.x) * k, py = (y + h / 2 - o.y) * k;
         // A spot on another display isn't this overlay's to show.
         if (px >= 0 && py >= 0 && px <= innerWidth && py <= innerHeight) { hand?.begin(); hand?.at(px, py); }
       } else if (m.borrow) hand?.begin();
@@ -568,8 +569,10 @@
       const a = getAgent();
       if (m.show || !a.visible) { if (a.show({ summoned: true })) a.act('wave'); }
       else {
-        // Sent away mid-answer: it stops talking too, like Esc (#108).
-        if (responding || Jarvis.voiceOut?.playing()) { send({ type: 'menu', id: 'stop', via: 'hide' }); Jarvis.voiceOut?.stop(); }
+        // Sent away mid-answer: it stops talking too, like Esc (#108). During a Live call, hang up cleanly instead of
+        // muting playback while leaving the microphone open.
+        if (liveOn) send({ type: 'live_hangup', via: 'hide' });
+        else if (responding || Jarvis.voiceOut?.playing()) { send({ type: 'menu', id: 'stop', via: 'hide' }); Jarvis.voiceOut?.stop(); }
         a.hide();
       }
       return;

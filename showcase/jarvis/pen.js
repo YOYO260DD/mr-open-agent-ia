@@ -9,7 +9,7 @@
   // The pen's colours and size, the same as ink.js and voice/ink.swift.
   const ACC = '#78ffe2', EDGE = 'rgba(3,39,34,0.6)', RADIUS = 2.8;
   const reducedMQ = matchMedia('(prefers-reduced-motion: reduce)');
-  const loc = (x, y) => [x - (R.origin?.x ?? 0), y - (R.origin?.y ?? 0)];
+  const loc = (x, y) => { const k = R.origin?.k ?? 1; return [(x - (R.origin?.x ?? 0)) * k, (y - (R.origin?.y ?? 0)) * k]; };
   let cv = null, ctx = null, raf = 0, cur = null;
   const strokes = [];
 

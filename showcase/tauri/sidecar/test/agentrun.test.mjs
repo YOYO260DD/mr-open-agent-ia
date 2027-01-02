@@ -61,7 +61,7 @@ assert.ok(log[0].system.includes(`Your folder is ${a.dir}.`));
 // It asked once (the command), not for overwriting its own file.
 const asks = events.filter((e) => e.type === 'ask');
 assert.equal(asks.length, 1);
-assert.match(asks[0].agent.ask.question, /^Run `node -e "require\('fs'\)\.writeFileSync\('work\/scratch/);
+assert.match(asks[0].agent.ask.question, /^Lancer `node -e "require\('fs'\)\.writeFileSync\('work\/scratch/);
 assert.ok(events.some((e) => e.type === 'update' && e.agent.step === 'Writing the page'), 'its progress line reached the row');
 // The folder: what it made, its scratch, its record.
 assert.equal(fs.readFileSync(path.join(a.dir, 'files', 'index.html'), 'utf8'), '<h1>Woof Co</h1>');
@@ -108,7 +108,7 @@ assert.deepEqual(acts.slice(0, 4).map((l) => l.isError), [false, false, false, t
 // Regression: the operator's tools never start a new request, so one Allow on a Send used to cover every later Send in
 // that app for the rest of the job (up to 30 minutes). Each risky click there asks.
 assert.deepEqual(acts.slice(4).map((l) => l.isError), [false, false], 'both sends ran after a yes');
-assert.equal(events.filter((e) => e.type === 'ask' && e.agent.id === c.id && /Click "Send"/.test(e.agent.ask?.question ?? '')).length, 2, 'each Send in the job asked');
+assert.equal(events.filter((e) => e.type === 'ask' && e.agent.id === c.id && /Cliquer sur « Send »/.test(e.agent.ask?.question ?? '')).length, 2, 'each Send in the job asked');
 assert.match(acts[3].result, /nothing changed after 3 tries: stop, take_screenshot/);
 // Screenshots go through the hands helper on macOS and Windows; on Linux the app takes them, so an agent can't (and Live
 // never offers an operator there: its line needs the helper).

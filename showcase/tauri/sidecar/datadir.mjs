@@ -2,6 +2,8 @@
 // chats, logs, usage, jobs, MCP servers, sync state, catalogs). Sign-in stays in ~/.gg/auth.json (shared with GG Coder).
 // Data used to live in ~/.gg/sidekick and ~/.gg/sidekick.json. The first run after the update copies it across,
 // checks the copy and only then switches; the old copy is never deleted, and if anything fails this run keeps using it.
+// Only the running app moves anything: sidekick.mjs calls startData() before it reads or writes. Importing a module
+// just works out which folder to use, an old one in place, so a test or a script never changes the home folder.
 // JARVIS_DATA_DIR (tests and benchmarks) stands in for the home folder, so they exercise the same migration.
 // Before the rename the folder was ~/Roamies: the first run after the update renames it to ~/Jarvis (only when there's
 // no ~/Jarvis yet); if that rename fails, this run keeps using ~/Roamies and the next one tries again.
@@ -89,7 +91,8 @@ function verify(files, tmp) {
 /**
  * Moves old data into Jarvis/Data once: copy to a temporary folder, check it, rename it into place in one step.
  * Returns the paths to use this run; `legacy` means the copy failed and the old location is still in use.
- * `agent` (a background agent's process) never migrates, it follows whatever the main process left.
+ * `agent` (a background agent's process, or anything that isn't the app starting) never migrates, it follows whatever
+ * the main process left.
  * `afterCopy(tmp)` is for tests.
  */
 export function migrateData({ base = baseDir(), old = oldBase(), agent = false, log = (m) => console.error(`[datadir] ${m}`), afterCopy } = {}) {
@@ -135,15 +138,28 @@ export function migrateData({ base = baseDir(), old = oldBase(), agent = false, 
   return { ...paths, migrated: true };
 }
 
-const cache = new Map();
-/** Paths for the current home (or JARVIS_DATA_DIR), migrating on first use; resolved once per folder. */
+const cache = new Map(), followers = [];
+/** Paths for the current home (or JARVIS_DATA_DIR) as they are now, moving nothing; resolved once per folder. */
 export function dataPaths(env = process.env) {
   const base = baseDir(env);
-  if (!cache.has(base)) cache.set(base, migrateData({ base, old: oldBase(env), agent: !!env.JARVIS_AGENT }));
+  if (!cache.has(base)) cache.set(base, migrateData({ base, old: oldBase(env), agent: true }));
   return cache.get(base);
 }
 
-const here = dataPaths();
-export const JARVIS_DIR = here.root;
-export const DATA_DIR = here.dir;
-export const CONFIG_PATH = here.config;
+/** Runs `use(paths)` now and again if startData moves the data: for paths a module keeps from import on. */
+export function followPaths(use) {
+  followers.push(use);
+  use(dataPaths());
+}
+
+/** The app is starting: rename and migrate what older versions left (never in a background agent's process), then
+ *  point every module at the result. sidekick.mjs calls it once, before anything is read or written. */
+export function startData(env = process.env) {
+  const paths = migrateData({ base: baseDir(env), old: oldBase(env), agent: !!env.JARVIS_AGENT });
+  cache.set(baseDir(env), paths);
+  for (const use of followers) use(paths);
+  return paths;
+}
+
+export let JARVIS_DIR, DATA_DIR, CONFIG_PATH;
+followPaths((p) => { JARVIS_DIR = p.root; DATA_DIR = p.dir; CONFIG_PATH = p.config; });

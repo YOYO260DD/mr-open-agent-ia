@@ -197,26 +197,40 @@ console.log('shape radius tests: passed');
     'https://en.wikipedia.org/api/rest_v1/page/summary/Jet_engine': () => res(200, JSON.stringify({ title: 'Jet engine', thumbnail: { source: 'https://upload.wikimedia.org/jet.png' } }), { 'content-type': 'application/json' }),
     'https://upload.wikimedia.org/jet.png': () => res(200, png, { 'content-type': 'image/png' }),
   });
-  const p = await photoFor({ query: 'jet engine' }, { fetchImpl: wiki });
+  const toWeb = async () => [{ address: '93.184.216.34', family: 4 }]; // names resolve here, so the tests need no network
+  const p = await photoFor({ query: 'jet engine' }, { lookup: toWeb, fetchImpl: wiki });
   assert.equal(p.src, `data:image/png;base64,${png.toString('base64')}`, 'a data URL the overlay can dither');
   assert.equal(p.title, 'Jet engine');
-  await assert.rejects(photoFor({ url: 'http://192.168.0.2/cam.png' }, { fetchImpl: wiki }), /Blocked for safety/, 'local network');
+  await assert.rejects(photoFor({ url: 'http://192.168.0.2/cam.png' }, { lookup: toWeb, fetchImpl: wiki }), /Blocked for safety/, 'local network');
   const bounce = fake({ 'https://example.com/a.png': () => res(302, '', { location: 'http://localhost/secret.png' }) });
-  await assert.rejects(photoFor({ url: 'https://example.com/a.png' }, { fetchImpl: bounce }), /Blocked for safety/, 'a redirect to this computer');
+  await assert.rejects(photoFor({ url: 'https://example.com/a.png' }, { lookup: toWeb, fetchImpl: bounce }), /Blocked for safety/, 'a redirect to this computer');
+  // A public name can point at this computer or the local network: refused before anything is requested.
+  for (const address of ['127.0.0.1', '192.168.1.1', '::1']) {
+    const lookup = async () => [{ address, family: address.includes(':') ? 6 : 4 }], asked = calls.length;
+    await assert.rejects(photoFor({ url: 'https://sneaky.example/a.png' }, { fetchImpl: wiki, lookup }), /Blocked for safety/, `a name that leads to ${address}`);
+    assert.equal(await faviconFor(`https://icon-${asked}-${address.replace(/\W/g, '')}.example/`, { fetchImpl: wiki, lookup }), null, 'no favicon from there');
+    assert.equal(calls.length, asked, 'nothing was requested');
+  }
+  const hop = fake({ 'https://example.com/hop.png': () => res(302, '', { location: 'https://inside.example/x.png' }) });
+  const inside = async (host) => [{ address: host === 'inside.example' ? '10.0.0.5' : '93.184.216.34', family: 4 }];
+  await assert.rejects(photoFor({ url: 'https://example.com/hop.png' }, { fetchImpl: hop, lookup: inside }), /Blocked for safety/, 'a redirect to such a name');
+  const iconHop = fake({ 'https://moved.example/favicon.ico': () => res(302, '', { location: 'https://inside.example/favicon.ico' }) }), iconAsked = calls.length;
+  assert.equal(await faviconFor('https://moved.example/', { fetchImpl: iconHop, lookup: inside }), null, 'a favicon redirect to such a name');
+  assert.deepEqual(calls.slice(iconAsked), ['https://moved.example/favicon.ico'], 'the redirect target was not requested');
   const big = fake({ 'https://example.com/big.png': () => res(200, Buffer.alloc(LIMITS.photoBytes + 1), { 'content-type': 'image/png' }) });
-  await assert.rejects(photoFor({ url: 'https://example.com/big.png' }, { fetchImpl: big }), /too big/);
+  await assert.rejects(photoFor({ url: 'https://example.com/big.png' }, { lookup: toWeb, fetchImpl: big }), /too big/);
   const html = fake({ 'https://example.com/page': () => res(200, '<html>', { 'content-type': 'text/html' }) });
-  await assert.rejects(photoFor({ url: 'https://example.com/page' }, { fetchImpl: html }), /isn't a picture/);
+  await assert.rejects(photoFor({ url: 'https://example.com/page' }, { lookup: toWeb, fetchImpl: html }), /isn't a picture/);
   const ico = fake({ 'https://news.example.org/favicon.ico': () => res(200, png, { 'content-type': 'image/x-icon' }) });
-  assert.match(await faviconFor('https://news.example.org/story?id=1', { fetchImpl: ico }), /^data:image\/x-icon;base64,/);
+  assert.match(await faviconFor('https://news.example.org/story?id=1', { lookup: toWeb, fetchImpl: ico }), /^data:image\/x-icon;base64,/);
   const n = calls.length;
-  await faviconFor('https://news.example.org/other', { fetchImpl: ico });
+  await faviconFor('https://news.example.org/other', { lookup: toWeb, fetchImpl: ico });
   assert.equal(calls.length, n, 'favicons are cached per site');
-  assert.equal(await faviconFor('https://nothing.example.net/', { fetchImpl: fake({}) }), null, 'no favicon: a dot instead');
+  assert.equal(await faviconFor('https://nothing.example.net/', { lookup: toWeb, fetchImpl: fake({}) }), null, 'no favicon: a dot instead');
   assert.equal(await faviconFor('javascript:alert(1)'), null, 'not a web link');
   // Looked-at pictures: labels are refused until the picture has been seen, and the card then gets that same picture.
   const { createPhotos } = await import('../draw.mjs');
-  const photos = createPhotos({ fetchImpl: wiki, max: 2 });
+  const photos = createPhotos({ lookup: toWeb, fetchImpl: wiki, max: 2 });
   const labelled = [{ say: 'x', marks: [{ kind: 'note', text: 'n' }, { kind: 'photo', query: 'Jet engine', labels: [{ text: 'fan', x: 0.2, y: 0.5 }] }] }];
   assert.match(photos.unseen(labelled), /^beat 1 mark 2 \(photo\): labels go on a picture you have looked at[^\n]*First call see_photo with \{"query":"Jet engine"\}/);
   assert.equal(photos.unseen([{ say: 'x', marks: [{ kind: 'photo', query: 'Jet engine' }] }]), null, 'a photo without labels needs no look');
@@ -229,8 +243,12 @@ console.log('shape radius tests: passed');
   assert.ok(fetched > before);
   await assert.rejects(photos.see({}), /Give query/);
   await assert.rejects(photos.see({ url: 'http://192.168.0.2/cam.png' }), /Blocked for safety/, 'looking goes through the URL rules too');
+  const toLan = async () => [{ address: '192.168.1.1', family: 4 }], sofar = calls.length;
+  await assert.rejects(createPhotos({ lookup: toLan, fetchImpl: wiki }).see({ url: 'https://sneaky.example/a.png' }), /Blocked for safety/, 'looking checks the addresses too');
+  await assert.rejects(createPhotos({ lookup: toLan, fetchImpl: wiki }).get({ query: 'Jet engine' }), /Blocked for safety/, 'so does the card fetching it');
+  assert.equal(calls.length, sofar, 'nothing was requested');
   const svg = fake({ 'https://example.com/logo.svg': () => res(200, '<svg/>', { 'content-type': 'image/svg+xml' }) });
-  await assert.rejects(createPhotos({ fetchImpl: svg }).see({ url: 'https://example.com/logo.svg' }), /can't be looked at here/, 'a drawing file can be shown on a card but not looked at');
+  await assert.rejects(createPhotos({ lookup: toWeb, fetchImpl: svg }).see({ url: 'https://example.com/logo.svg' }), /can't be looked at here/, 'a drawing file can be shown on a card but not looked at');
   assert.match(photos.unseen([{ say: 'x', marks: [{ kind: 'photo', url: 'https://example.com/a.png', labels: [{ text: 'a', x: 0, y: 0 }] }] }]), /see_photo with \{"url":"https:\/\/example.com\/a.png"\}/);
   console.log('photo and favicon tests: passed');
 }

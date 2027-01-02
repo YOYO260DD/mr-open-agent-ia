@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { parseHTML } from 'linkedom';
+import { oldCpu } from '../platform.mjs';
 
 const ROOT = new URL('../../../onboarding/', import.meta.url);
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -17,10 +18,11 @@ function openGuide({ pick = null, brainAuto = true } = {}) {
   // Jarvis (the Sidekick's drawing kit) and the canvas: anything they're asked for is a harmless no-op.
   const noop = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : noop), apply: () => noop, construct: () => noop });
   const sent = [], calls = [], logs = [];
+  let frame = null, now = performance.now();
   const capture = (...a) => logs.push(a.map(String).join(' '));
   const globals = {
     matchMedia: () => ({ matches: true, addEventListener() {} }), innerWidth: 800, innerHeight: 600, devicePixelRatio: 1, Jarvis: noop,
-    requestAnimationFrame: () => 0, cancelAnimationFrame() {}, performance, Date, Math, JSON, Promise, Map, Set, setTimeout, clearTimeout, setInterval, clearInterval, URLSearchParams,
+    requestAnimationFrame: (f) => { frame = f; return 0; }, cancelAnimationFrame() {}, performance, Date, Math, JSON, Promise, Map, Set, setTimeout, clearTimeout, setInterval, clearInterval, URLSearchParams,
     location: { search: '' }, navigator: { platform: 'MacIntel', userAgent: 'Macintosh' },
     console: { log: capture, info: capture, warn: capture, error: capture, debug: capture },
     __TAURI__: { core: { invoke: async (cmd, args) => {
@@ -54,6 +56,8 @@ function openGuide({ pick = null, brainAuto = true } = {}) {
     submit: (id) => $(id).dispatchEvent(new page.Event('submit', { cancelable: true })),
     visible: () => [...w.document.querySelectorAll('section.step')].filter((s) => !s.hidden).map((s) => s.id),
     steps: () => sent.filter((m) => m.type === 'ob_step').map((m) => m.step),
+    // What the speech bubble says, once two seconds of frames have typed it out.
+    bubble: () => { for (let i = 0; i < 60; i++) frame(now += 34); return $('quip').textContent; },
   };
 }
 // What the sidecar's obState() sends (the fields the guide reads).
@@ -114,6 +118,15 @@ const FAKE_KEY = 'sk-cp12-GUIDE-0123456789abcdef';
   assert.deepEqual(g.sent.at(-1), { type: 'ob_voicemode', mode: 'classic' });
   assert.equal(g.$('providers').hidden, false, 'CP-11: back to the sign-in cards');
   assert.equal(g.$('key-form').hidden, true);
+
+  // Where Live can't run (Windows and Linux for now, #74) it isn't offered: straight to the sign-in cards.
+  const l = openGuide();
+  await tick();
+  l.reply(state({ step: 2, platform: 'linux', liveOk: false }));
+  await tick();
+  assert.equal(l.$('ai-version').hidden, true, 'CP-11: no Classic or Live pick');
+  assert.equal(l.$('providers').hidden, false, 'CP-11: just the sign-in cards');
+  assert.equal(g.$('ai-version').hidden, false, 'CP-11: offered where it runs');
 
   // A step past the end (an older, longer guide) opens the last step, not a blank page.
   const h = openGuide();
@@ -253,4 +266,44 @@ const FAKE_KEY = 'sk-cp12-GUIDE-0123456789abcdef';
   assert.match(h.$('brain-folder').textContent, /\/Users\/sam\/Notes/, 'with its folder');
   assert.equal(h.$('next').disabled, false);
 }
+// A refused microphone points at the Microphone step. The Mac helper says "permission"; the Windows one opens the mic
+// and passes on what Windows answered ("no_input", reason "blocked").
+for (const [error, heard] of [
+  [{ code: 'permission', what: 'microphone' }, /J’ai besoin du micro \(étape 2\)/],
+  [{ code: 'no_input', reason: 'blocked', message: 'access denied' }, /J’ai besoin du micro \(étape 2\)/],
+  [{ code: 'no_input', reason: 'busy', message: 'in use' }, /Un problème est survenu/],
+]) {
+  const g = openGuide();
+  await tick();
+  g.reply(state({ step: 4 }));
+  await tick();
+  assert.deepEqual(g.visible(), ['step-keys']);
+  g.reply({ kind: 'voice', type: 'error', ...error });
+  assert.match(g.$('heard').textContent, heard, `${error.code} ${error.reason ?? ''}`);
+}
+
+// A processor that can't run voice (#110): no step offers a download, the microphone or talking, and step 2 gives the
+// whole reason on Windows and Linux. The same guide with a processor that can still offers them.
+const WHY = oldCpu({ JARVIS_OLD_CPU: '1' });
+for (const platform of ['win32', 'linux']) for (const old of [true, false]) {
+  const voiceModel = { status: old ? 'error' : 'missing', done: 0, total: 670479942, error: old ? WHY : null, size: '670 MB', unsupported: old };
+  const on = async (step) => { const g = openGuide(); await tick(); g.reply(state({ platform, step, voiceModel, circle: true, liveOk: false })); await tick(1000); return g; };
+  const [perms, voice, keys, find] = await Promise.all([1, 3, 4, 7].map(on));
+  const name = `#110 ${platform}, ${old ? 'old' : 'new'} processor`;
+  const row = perms.$('perm-voice'), text = row.querySelector('p');
+  assert.equal(/téléchargement|entende/i.test(perms.$('perm-lead').textContent), !old, `${name}: the lead`);
+  assert.equal(perms.bubble(), old ? 'Tu peux m’écrire' : 'Prends ma voix !', `${name}: the step 2 bubble`);
+  assert.equal(!!row.querySelector('button'), !old, `${name}: the download button`);
+  assert.equal(text.classList.contains('wrap'), old, `${name}: only the reason may take more than one line`);
+  if (old) assert.equal(text.textContent, WHY, `${name}: the whole reason`);
+  assert.equal(voice.$('talk-rows').hidden, old, `${name}: the hands-free switches`);
+  assert.equal(keys.bubble(), old ? 'Tes raccourcis' : 'Essaie de me parler !', `${name}: the shortcuts bubble`);
+  assert.equal(/processeur plus récent/.test(keys.$('try-label').textContent), old, `${name}: the line under the talk keys`);
+  assert.equal(keys.$('talk-hint').hidden, old, `${name}: how to hold the talk keys`);
+  assert.equal(keys.$('draw-tip').hidden, old, `${name}: circling needs the talk keys too`);
+  assert.equal(/pour me parler/.test(find.$('recap').textContent), !old, `${name}: the recap`);
+}
+assert.match(fs.readFileSync(new URL('onboarding.css', ROOT), 'utf8'), /\.row p\.wrap \{ white-space: normal; \}/, '#110: the reason wraps instead of ending in dots');
+
 console.log('cp11-12-guide: CP-11 onboarding flow and CP-12 pasted keys ok');
+process.exit(0); // the guide's own timers (step 2 checks permissions again and again) would keep it running

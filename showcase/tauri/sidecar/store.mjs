@@ -1,7 +1,7 @@
 // Sidekick storage: conversation sessions and the commitments memory, under ~/Jarvis/Data/ (datadir.mjs).
 // Writes are atomic (temp file, fsync, rename) and serialised per file, files are private (0600),
 // and a file that fails to parse is kept aside as *.corrupt-<time> instead of being overwritten.
-import { dataPaths, jarvisDir } from './datadir.mjs';
+import { followPaths, jarvisDir } from './datadir.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -9,9 +9,9 @@ import path from 'node:path';
 
 // Everything lives in one visible Jarvis folder in their home: agents' work, skills, and app data in DIR (Jarvis/Data).
 export const jarvisRoot = () => jarvisDir();
-export const DIR = dataPaths().dir;
-const SESSIONS = path.join(DIR, 'sessions');
-const MEMORY = path.join(DIR, 'memory.json');
+export let DIR;
+let SESSIONS, MEMORY;
+followPaths((p) => { DIR = p.dir; SESSIONS = path.join(DIR, 'sessions'); MEMORY = path.join(DIR, 'memory.json'); });
 const SESSION_FILE = /^\d{8}-\d{6}-[a-z0-9]{6}\.json$/;
 const KEEP_SESSIONS = 60;
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createSpeaker, BEATS, bundledBeats, PROVIDERS, trimSilence, voiceProblemText } from '../speaker.mjs';
+import { createSpeaker, BEATS, bundledBeats, PROVIDERS, trimSilence, voiceProblems, voiceProblemText } from '../speaker.mjs';
 import { FISH_MODELS } from '../fish.mjs';
 import { readFileSync } from 'node:fs';
 
@@ -383,11 +383,50 @@ console.log('bundled beats: passed');
   assert.equal((await none.probe()).ok, false, 'no key, nothing to try');
 }
 { // A failed voice is said with the service's own reason, not a bare "isn't working" (#72).
-  assert.equal(voiceProblemText('Gemini: User location is not supported for the API use.', 'Gemini'), "My voice isn't working right now: User location is not supported for the API use. Replies are text for now.");
-  assert.equal(voiceProblemText('Gemini is rate limiting (the free allowance may be used up for now)', 'Gemini'), "My voice isn't working right now: Gemini is rate limiting (the free allowance may be used up for now). Replies are text for now.");
-  assert.equal(voiceProblemText('key', 'Gemini'), "My Gemini key isn't working, so replies are text for now.");
-  assert.equal(voiceProblemText(undefined, 'Gemini'), "My voice isn't working right now, so replies are text for now.");
+  assert.equal(voiceProblemText('Gemini: User location is not supported for the API use.', 'Gemini'), 'Ma voix ne marche pas pour le moment : User location is not supported for the API use. Je réponds par écrit.');
+  assert.equal(voiceProblemText('Gemini is rate limiting (the free allowance may be used up for now)', 'Gemini'), 'Ma voix ne marche pas pour le moment : Gemini is rate limiting (the free allowance may be used up for now). Je réponds par écrit.');
+  assert.equal(voiceProblemText('key', 'Gemini'), 'Ma clé Gemini ne marche pas. Je réponds par écrit pour le moment.');
+  assert.equal(voiceProblemText(undefined, 'Gemini'), 'Ma voix ne marche pas pour le moment. Je réponds par écrit.');
   console.log('speaker probe tests: passed');
+}
+{ // A failing voice stays visible: each reason is said at once, then kept quiet for a while, and the status stays until
+  // the voice is heard again (#35, #60, #77, #79, #93: replies went text-only with nothing saying why).
+  let t = 1_000_000;
+  const p = voiceProblems({ now: () => t });
+  const MIN = 60_000;
+  assert.equal(p.current, null);
+  assert.equal(p.failed('My voice stopped: quota.'), true, 'the first failure is said');
+  assert.equal(p.current, 'My voice stopped: quota.');
+  t += MIN; assert.equal(p.failed('My voice stopped: quota.'), false, 'the same one again is not');
+  t += MIN; assert.equal(p.failed("My key isn't working."), true, 'another reason is said straight away');
+  assert.equal(p.current, "My key isn't working.");
+  t += MIN; assert.equal(p.failed('My voice stopped: quota.'), false, 'going back and forth between two is not');
+  assert.equal(p.current, 'My voice stopped: quota.', 'but the status follows');
+  t += 10 * MIN; assert.equal(p.failed('My voice stopped: quota.'), true, 'and again after 10 minutes');
+  assert.equal(p.failed('Retry in 12.5s.'), true); assert.equal(p.failed('Retry in 48.1s.'), false, 'a countdown is the same reason');
+  assert.equal(p.worked(), true); assert.equal(p.current, null, 'heard again: nothing wrong now');
+  assert.equal(p.worked(), false, 'nothing changed, so nothing to redraw');
+  assert.equal(p.failed('Retry in 9s.'), false, 'a voice that comes and goes is not said every time');
+  assert.equal(p.current, 'Retry in 9s.');
+  p.reset(); assert.equal(p.current, null);
+  assert.equal(p.failed('Retry in 9s.'), true, 'after a new key or service the first failure is said');
+  assert.equal(p.failed('Run VoiceStudio first.', MIN), true); t += MIN; assert.equal(p.failed('Run VoiceStudio first.', MIN), true, 'VoiceStudio: once a minute');
+}
+{ // The speaker says when a reply is really heard, once a reply, and not when it fails.
+  made.length = 0;
+  let spoke = 0;
+  const sp = createSpeaker({ emit() {}, onSpoke: () => spoke++, FishVoiceImpl: FakeVoice, account: async () => ({ ok: true, credit: 5 }), beatPhrases: [], bundled: () => null });
+  sp.setKey('k'); await tick();
+  sp.start().say('Hi.'); assert.equal(spoke, 0);
+  made.at(-1).onAudio(new Uint8Array([0, 0])); made.at(-1).onAudio(new Uint8Array([0, 0]));
+  assert.equal(spoke, 1);
+}
+{ // Wiring: the panel gets the status and shows it on the Speaking page.
+  const side = readFileSync(new URL('../sidekick.mjs', import.meta.url), 'utf8'), panel = readFileSync(new URL('../../../panel/panel.js', import.meta.url), 'utf8');
+  assert.match(side, /onSpoke: \(\) => \{ if \(voiceTrouble\.worked\(\)\) panel\(\); \}/);
+  assert.match(side, /if \(tts\(\)\.id === 'gemini'\) \{ voiceTrouble\.reset\(\); await useTts\('gemini'\); \}/, "a Gemini key changed on the Model page clears the old key's trouble");
+  assert.match(side, /voiceProblem: VOICE_ON\(\) \? voiceTrouble\.current : null/);
+  assert.match(panel, /state\.voiceProblem && !\(studio && state\.studio && !state\.studio\.ok && !state\.studio\.checking\) \? el\('p', \{ className: 'why wrap late', role: 'status', textContent: state\.voiceProblem \}\)/);
 }
 
 { // Prewarm: Fish's socket opens while the user talks; the reply takes it (no second socket), and an unused one closes after prewarmMs.
@@ -547,4 +586,66 @@ console.log('bundled beats: passed');
   assert.deepEqual(feels, [['joy', 7], [null, 26], ['sad', 35]], 'the beat and spoken text before each; no repeat; no cue is a plain face');
   assert.ok(out.filter((m) => 'feel' in m).every((m) => m.id === r.id && m.kind === 'speech'));
   console.log('speaker feeling tests: passed');
+}
+
+{ // Stage D2.1: while a Live call is open, Classic TTS still aborts any active handle but never emits speech stop.
+  let liveOpen = true;
+  const out = [], local = [];
+  class FakeLocal {
+    constructor() { this.aborted = false; local.push(this); }
+    open() { return this; } say() {} end() {} abort() { this.aborted = true; }
+  }
+  const sp = createSpeaker({
+    emit: (m) => out.push(m),
+    isLive: () => liveOpen,
+    FishVoiceImpl: FakeVoice,
+    account: async () => ({ ok: true, credit: 1 }),
+    beatPhrases: [],
+    bundled: () => null,
+    LocalVoiceImpl: FakeLocal,
+    localStatus: async () => ({ ok: true, voices: [] }),
+  });
+
+  sp.setKey('fish-key'); await tick();
+  sp.start();
+  const activeFish = made.at(-1);
+  out.length = 0;
+
+  sp.stop();
+  assert.ok(activeFish.aborted, 'active Classic handle still aborted during Live');
+  assert.deepEqual(out, [], 'stop() does not emit speech stop during Live');
+
+  sp.setProvider('voicestudio'); await tick();
+  assert.deepEqual(out, [], 'setProvider(voicestudio) does not emit speech stop during Live');
+
+  sp.start();
+  const activeLocal = local.at(-1);
+  out.length = 0;
+  sp.setProvider('fish');
+  assert.ok(activeLocal.aborted, 'active VoiceStudio handle still aborted on provider switch');
+  assert.deepEqual(out, [], 'setProvider(fish) does not emit speech stop during Live');
+
+  sp.setKey('fish-key'); await tick();
+  sp.start();
+  const activeFish2 = made.at(-1);
+  out.length = 0;
+  sp.setKey(null);
+  assert.ok(activeFish2.aborted, 'active Classic handle still aborted on setKey(null)');
+  assert.deepEqual(out, [], 'setKey(null) does not emit speech stop during Live');
+
+  // Outside Live: existing stop emission behaviour is completely preserved.
+  liveOpen = false;
+  sp.setKey('fish-key'); await tick();
+  out.length = 0;
+  sp.stop();
+  assert.deepEqual(out, [{ kind: 'speech', stop: true }], 'stop() emits stop when Live is closed');
+  sp.setProvider('voicestudio'); await tick();
+  assert.deepEqual(out.at(-1), { kind: 'speech', stop: true }, 'setProvider emits stop when Live is closed');
+  sp.setProvider('fish');
+  assert.deepEqual(out.at(-1), { kind: 'speech', stop: true }, 'switching back emits stop when Live is closed');
+  sp.setKey('fish-key'); await tick();
+  out.length = 0;
+  sp.setKey(null);
+  assert.deepEqual(out, [{ kind: 'speech', stop: true }], 'setKey(null) emits stop when Live is closed');
+  console.log('speaker isLive stop-suppression tests: passed');
 }

@@ -182,7 +182,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
 
 { // The mic card names the cause: a refused permission points to the Privacy settings, any other mic trouble stays general.
   assert.match(liveErrorText('mic_permission'), /réglages de confidentialité/);
-  assert.match(liveErrorText('mic_permission'), /classique/);
+  assert.match(liveErrorText('mic_permission'), /mode Local/);
   assert.doesNotMatch(liveErrorText('mic'), /Privacy/);
 }
 
@@ -369,7 +369,7 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
   assert.match(menuBranch, /voiceConfig\(\)/);
   assert.match(src, /m\.type === 'system_sleep'\) liveCall\.hangUp\('sleep'\)/);
   assert.match(src, /\.on\('close', \(\) => \{[^]{0,200}liveCall\.hangUp\('quit'\)/);
-  assert.match(src, /type: 'voice_config',[^\n]*live: voiceModeOf\(config\) === 'live'/);
+  assert.match(src, /type: 'voice_config',[^\n]*live: liveTalk\(\)/);
   assert.match(src, /m\.type === 'live_toggle'\) \{ if \(voiceModeOf\(config\) === 'live'\)/, 'a tap only calls in Live mode');
   // "Hey Jarvis" in Live (wake word on): the helper reports live_wake, which opens a call like a tap when none is
   // open (and her last words have played out: wakeOk), and is ignored during one (never a hang-up).
@@ -381,11 +381,12 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
   assert.match(swift, /func setLiveCapture[^]{0,200}if phase == \.wake \{ stopWake\(\) \}/, "the call's mic takes over from wake listening");
   const voiceRs = fs.readFileSync(new URL('../../src-tauri/src/voice.rs', import.meta.url), 'utf8');
   assert.match(voiceRs, /Some\("live_wake"\) => Some\(json!\(\{ "type": "live_wake" \}\)\)/, 'Rust passes live_wake on to the sidecar');
-  assert.match(src, /m\.type === 'live_hangup'\) \{ if \(!liveCall\.hangUp\(m\.via === 'esc' \? 'esc' : 'tap'\)\) ui\(\{ kind: 'live', state: 'closed' \}\); \}/,
+  assert.match(src, /m\.type === 'live_hangup'\) \{ if \(!liveCall\.hangUp\(\['esc', 'hide'\]\.includes\(m\.via\) \? m\.via : 'tap'\)\) ui\(\{ kind: 'live', state: 'closed' \}\); \}/,
     "the overlay's Esc hangs up through the same path, and with no call left (a respawned sidecar) it still tells the overlay the call is closed so Esc is let go");
-  // Live mode starts the helper even with Classic talking off (macOS and Windows have a Live mic).
-  assert.match(src, /const liveTalk = \(\) => \(MAC \|\| WIN\) && voiceModeOf\(config\) === 'live';/);
-  assert.match(src, /type: 'voice_config', enabled: VOICE_OK && \(liveTalk\(\) \|\| \(config\.voice && voiceReady\(\)\)\),/);
+  // Live mode starts the helper even with Classic talking off, where this computer can run it (platform.mjs canLive).
+  assert.match(src, /const voiceModeOf = \(c\) => \(LIVE_OK \? savedVoiceMode\(c\) : 'classic'\);/);
+  assert.match(src, /const liveTalk = \(\) => voiceModeOf\(config\) === 'live';/);
+  assert.match(src, /const enabled = VOICE_OK && !OLD_CPU && \(liveTalk\(\) \|\| \(!!config\.voice && voiceReady\(\)\)\);/);
   // One source for the helper's live mode: voice_config. A restarted helper is sent the whole config again.
   assert.match(src, /m\.type === 'voice_ready'\) \{[^\n]*voiceConfig\(\);/);
   assert.doesNotMatch(src, /type: 'live_mode'/);
@@ -473,4 +474,18 @@ const setup = ({ tools = [], key = 'k', answer = null, newTurn, now } = {}) => {
   assert.match(rust, /Some\("live_cancel"\) => Some\(json!\(\{ "type": "live_cancel" \}\)\)/, 'the shell passes live_cancel straight to the sidecar');
 }
 
+{ // onClosed runs once the call is really over, with why, however far it got.
+  const t = fakeTransport(), closed = [];
+  let call;
+  const make = (makeBrain) => createLiveCall({ makeBrain, ui: () => {}, send: () => {}, ask: async () => null, toClassic: () => {}, onClosed: (why) => closed.push([why, call.open]) });
+  call = make(async (emit) => createLiveBrain({ emit, connect: t.connect, key: 'k', tools: [], system: () => 'You are Jarvis.' }));
+  await call.toggle();
+  await until(() => t.calls.length === 1);
+  call.hangUp('quit');
+  assert.deepEqual(closed, [['quit', false]]);
+  call = make(() => new Promise(() => {}));
+  call.toggle();
+  call.hangUp('switch');
+  assert.deepEqual(closed[1], ['switch', false], 'hung up while connecting');
+}
 console.log('livecall tests passed');

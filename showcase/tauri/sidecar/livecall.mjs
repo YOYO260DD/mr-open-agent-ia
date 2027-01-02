@@ -20,7 +20,7 @@ const ERRORS = {
   rt_quota: 'Ton compte OpenAI a atteint sa limite de dépenses. Je repasse en mode Local pour continuer à parler.',
   rt_network: "Je n'arrive pas à joindre OpenAI Realtime. Vérifie Internet, ou passe en mode Local.",
   rt_dropped: "L'appel OpenAI Realtime a coupé. Passer en mode Local pour continuer ?",
-  mic_permission: "macOS m’empêche d’utiliser le micro pour l’appel live. Active Jarvis dans les réglages de confidentialité que je viens d’ouvrir, ou passe en mode classique.",
+  mic_permission: "Je ne peux pas utiliser le micro pour l’appel live. Active-le pour Jarvis (sous Windows : pour les applications de bureau) dans les réglages de confidentialité que je viens d’ouvrir, ou passe en mode Local.",
 };
 export const liveErrorText = (reason) => ERRORS[reason] ?? ERRORS.dropped;
 export const SWITCH_TO_CLASSIC = 'Passer en mode classique';
@@ -58,9 +58,9 @@ const frameLevel = (data) => {
  * the way Classic starts one per message (per-turn Allows, freshness and the hold after send_agent). onEnd(messages,
  * why): at hang-up, what was said in the call as conversation messages (brain.mjs transcript's shape: his words, hers,
  * the tools and what they returned), for the memory pass Classic runs when a conversation ends; only when he said
- * enough (MIN_LEARN_CHARS), and never when the app quits.
+ * enough (MIN_LEARN_CHARS), and never when the app quits. onClosed(why): the call is over, or was dropped while connecting.
  */
-export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, replied = () => {}, holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, echoGate = null, now = Date.now }) {
+export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () => null, hangUpHint = '', newTurn = () => {}, log = () => {}, inkStarted = () => {}, onEnd = () => {}, onClosed = () => {}, replied = () => {}, holdMs = DRAW_HOLD_MS, cutIn = CUT_IN, echoGate = null, now = Date.now }) {
   let brain = null, call = 0, capturing = false, opening = false;
   let ready = false, pending = []; // ready: the call is up; pending: crops waiting for it
   let turn = null; // her reply on screen: { shown, speech }
@@ -177,7 +177,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
   }
 
   // A call still being made: dropped before it opens (whatever it makes is stopped), and its crops with it.
-  const dropOpening = () => { opening = false; call++; pending = []; ui({ kind: 'live', state: 'closed' }); };
+  const dropOpening = (why) => { opening = false; call++; pending = []; ui({ kind: 'live', state: 'closed' }); onClosed(why); };
 
   // What each call heard, for the log (no words, only counts and levels): mic seconds and level, Gemini's turns,
   // how many characters it transcribed from him, and how many chunks of her voice came back.
@@ -187,13 +187,14 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
     micPeak: +stats.peak.toFixed(4), turns: stats.turns, heardChars: stats.heard, voiceChunks: stats.voice });
 
   function hangUp(why = 'tap') {
-    if (opening) { dropOpening(); return true; }
+    if (opening) { dropOpening(why); return true; }
     if (!brain) return false;
     const b = brain;
     brain = null; call++;
     b.stop();
     wakeAfter = Math.max(now(), playEnd) + WAKE_SETTLE_MS;
     closed();
+    onClosed(why);
     log('live_end', { why, ...callStats() });
     keepAll();
     const said = messages; messages = [];
@@ -227,7 +228,7 @@ export function createLiveCall({ makeBrain, ui, send, ask, toClassic, anim = () 
       let b;
       try { b = await makeBrain((e) => onEvent(me, e)); } catch (err) {
         if (me !== call) return;
-        dropOpening();
+        dropOpening('network');
         return fail('network', err?.message);
       }
       if (me !== call) return b.stop(); // hung up (a mode switch, sleep) while it was being made

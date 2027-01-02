@@ -36,6 +36,23 @@ const base = `http://127.0.0.1:${server.address().port}`;
   assert.equal(s.ok, true); assert.equal(s.engine, 'omnivoice'); assert.equal(s.engineName, 'OmniVoice', 'the model, not the app name again');
   assert.deepEqual(s.voices, [{ id: 'a642d572', name: 'Ben' }, { id: 'fa08aff1', name: 'British · Female' }]);
 }
+{ // The engine catalogue can take longer than health without failing the whole status check.
+  const response = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', 'x-omnivoice-backend': '0.5.8' } });
+  const s = await studioStatus({
+    base: 'http://127.0.0.1:3900', timeout: 20, enginesTimeout: 200,
+    fetchImpl: async (url, { signal }) => {
+      if (url.endsWith('/health')) return response({ status: 'ok', version: '0.5.8' });
+      if (url.endsWith('/engines/tts')) {
+        await new Promise((r) => setTimeout(r, 60));
+        if (signal.aborted) throw signal.reason;
+        return response({ active: 'omnivoice', backends: [{ id: 'omnivoice', available: true }] });
+      }
+      if (url.endsWith('/v1/audio/voices')) return response({ voices: [] });
+      return new Response('', { status: 404 });
+    },
+  });
+  assert.equal(s.ok, true); assert.equal(s.engine, 'omnivoice');
+}
 { // Each way it can't be used has its own reason and a message that says what to do.
   api.mode = 'starting'; assert.equal((await studioStatus({ base })).reason, 'starting');
   api.mode = 'engine'; const e = await studioStatus({ base }); assert.equal(e.reason, 'engine'); assert.match(e.message, /not installed/);

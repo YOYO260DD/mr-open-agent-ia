@@ -85,5 +85,18 @@ assert.ok(bubbles.filter((b) => b.kind === 'listen').every((b) => b.closed), 'ha
   host({ kind: 'esc' });
   assert.deepEqual(sent().at(-1), { type: 'menu', id: 'stop', via: 'esc' });
   assert.ok(!sent().slice(-1).some((m) => m.type === 'live_hangup'));
+
+  // Stage D2: hiding the overlay (summon) during an open Live call hangs up cleanly instead of muting playback
+  // while leaving the microphone open.
+  let voiceStops = 0;
+  window.Jarvis.voiceOut = { playing: () => true, stop: () => { voiceStops++; } };
+  agent.visible = true;
+  calls.length = 0;
+  host({ kind: 'live', state: 'listening', hint: 'Live · Listening…' });
+  host({ kind: 'summon' });
+  assert.deepEqual(sent().at(-1), { type: 'live_hangup', via: 'hide' }, 'summon hide hangs up Live call cleanly');
+  assert.equal(voiceStops, 0, 'does not mute voiceOut directly without hanging up');
+  assert.ok(!sent().some((m) => m.type === 'menu' && m.id === 'stop'), 'does not send Classic stop during Live');
+  host({ kind: 'live', state: 'closed' });
 }
 console.log('host live tests: passed');

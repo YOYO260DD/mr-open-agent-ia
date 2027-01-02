@@ -29,9 +29,9 @@
   const reduced = () => reducedMQ.matches;
   const sleep = (ms) => new Promise((r) => setTimeout(r, reduced() ? Math.min(ms, 60) : ms));
   const frame = () => new Promise((r) => requestAnimationFrame(r));
-  // Global screen points → this overlay's px.
-  const loc = (x, y) => [x - (R.origin?.x ?? 0), y - (R.origin?.y ?? 0)];
-  const locRect = (r) => (r ? [...loc(r[0], r[1]), r[2], r[3]] : null);
+  // Global screen points → this overlay's px (R.origin.k: below 1 under a Windows text size above 100 %).
+  const loc = (x, y) => { const k = R.origin?.k ?? 1; return [(x - (R.origin?.x ?? 0)) * k, (y - (R.origin?.y ?? 0)) * k]; };
+  const locRect = (r) => (r ? [...loc(r[0], r[1]), r[2] * (R.origin?.k ?? 1), r[3] * (R.origin?.k ?? 1)] : null);
 
   // ---------------------------------------------------------------- geometry: shapes drawn the way a hand would
   const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);

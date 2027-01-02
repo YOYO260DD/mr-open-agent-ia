@@ -2,6 +2,7 @@
 // what happened and what to do. The raw error never reaches the screen: it goes to the activity log and to Copy
 // details. Causes Jarvis doesn't recognise keep their area's code in the line, so a report can be traced.
 import { redact } from './diagnostics.mjs';
+import { outOfCredit } from './limits.mjs';
 
 /** The longest a line may be. */
 export const MAX_LINE = 60;
@@ -20,85 +21,85 @@ const AREAS = {
   'sign-in': {
     guide: true,
     code: 'E10',
-    unknown: () => "Sign-in didn't work (E10). Try again.",
+    unknown: () => 'La connexion a échoué (E10). Réessaie.',
     known: [
-      ['E11', /cancell?ed|AbortError/i, () => 'Sign-in cancelled.'],
-      ['E12', (e, s) => e?.name === 'ChatGPTPlanNotEnabledError' || /plan use isn't enabled|access_denied/i.test(s), () => "Your ChatGPT plan can't be used here. Use an API key."],
-      ['E13', /invalid_grant/i, (c) => `${c.who} sign-in didn't finish. Try again.`, true],
-      ['E14', /invalid_client|different app registration|didn't finish registering/i, (c) => `${c.who} setup didn't finish. Try again.`, true],
-      ['E15', /didn't come back from the browser|closed without a callback|No callback URL|Could not complete the sign-in|local sign-in listener/i, (c) => `${c.who} didn't come back from the browser. Try again.`],
-      ['E16', /different ChatGPT account/i, () => 'That was a different ChatGPT account. Try again.'],
-      ['E17', /ID token|signing keys|state mismatch|no authorization code|missing tokens/i, (c) => `${c.who}'s answer looked wrong. Try again.`, true],
-      ['E18', /sign-in didn't finish/i, (c) => `${c.who} sign-in didn't finish. Try again.`],
-      ['E19', DISK_FULL, () => 'Not enough disk space to sign in. Free some up.'],
-      ['E1A', NET, (c) => `Can't reach ${c.who}. Check your internet.`],
+      ['E11', /cancell?ed|AbortError/i, () => 'Connexion annulée.'],
+      ['E12', (e, s) => e?.name === 'ChatGPTPlanNotEnabledError' || /plan use isn't enabled|access_denied/i.test(s), () => 'Ton forfait ChatGPT ne va pas ici. Prends une clé API.'],
+      ['E13', /invalid_grant/i, (c) => `Connexion à ${c.who} inachevée. Réessaie.`, true],
+      ['E14', /invalid_client|different app registration|didn't finish registering/i, (c) => `${c.who} : réglage inachevé. Réessaie.`, true],
+      ['E15', /didn't come back from the browser|closed without a callback|No callback URL|Could not complete the sign-in|local sign-in listener/i, (c) => `${c.who} n’a pas répondu dans le navigateur. Réessaie.`],
+      ['E16', /different ChatGPT account/i, () => 'C’était un autre compte ChatGPT. Réessaie.'],
+      ['E17', /ID token|signing keys|state mismatch|no authorization code|missing tokens/i, (c) => `${c.who} a mal répondu. Réessaie.`, true],
+      ['E18', /sign-in didn't finish/i, (c) => `Connexion à ${c.who} inachevée. Réessaie.`],
+      ['E19', DISK_FULL, () => 'Disque plein : libère de la place pour te connecter.'],
+      ['E1A', NET, (c) => `${c.who} ne répond pas. Vérifie Internet.`],
     ],
   },
   reply: {
     code: 'E20',
-    unknown: () => 'Something went wrong (E20). Ask me again.',
+    unknown: () => 'Un problème est survenu (E20). Repose ta question.',
     known: [
-      ['E21', /Claude Code is updating/i, () => 'Claude Code is updating. Ask me again in a minute.'],
-      ['E22', /not logged in|NotLoggedIn|\b401\b|unauthori[sz]ed|invalid_grant|token refresh failed|authentication_error|(?:invalid|incorrect).{0,6}api.?key/i, (c) => `My ${c.who} login stopped working. Sign in again.`, false, 'model'],
-      ['E23', /insufficient_quota|credit balance|billing|payment required|\b402\b/i, () => 'This account is out of credit. Top up or switch model.', false, 'model'],
-      ['E24', /usage.?limit|quota|rate.?limit|\b429\b|too many requests/i, () => "I've hit this model's usage limit. Pick another model.", false, 'model'],
-      ['E25', /context.{0,20}(?:length|window)|prompt is too long|too many tokens|maximum context|exceeds the available context/i, () => 'This chat got too long. Start a new one.'],
-      ['E26', /model_not_found|model.{0,40}(?:not found|does not exist|not available|not supported)/i, () => "That model isn't available. Pick another one.", false, 'model'],
+      ['E21', /Claude Code is updating/i, () => 'Claude Code se met à jour. Réessaie dans une minute.'],
+      ['E22', /not logged in|NotLoggedIn|\b401\b|unauthori[sz]ed|invalid_grant|token refresh failed|authentication_error|(?:invalid|incorrect).{0,6}api.?key/i, (c) => `Ma connexion à ${c.who} est coupée. Reconnecte-toi.`, false, 'model'],
+      ['E23', (e, s) => outOfCredit(s), () => 'Ce compte n’a plus de crédit. Recharge ou change de modèle.', false, 'model'],
+      ['E24', /usage.?limit|quota|rate.?limit|\b429\b|too many requests/i, () => 'La limite de ce modèle est atteinte. Prends-en un autre.', false, 'model'],
+      ['E25', /context.{0,20}(?:length|window)|prompt is too long|too many tokens|maximum context|exceeds the available context/i, () => 'La discussion est trop longue. Commences-en une nouvelle.'],
+      ['E26', /model_not_found|model.{0,40}(?:not found|does not exist|not available|not supported)/i, () => 'Ce modèle n’est pas disponible. Prends-en un autre.', false, 'model'],
       // A model on this computer (Ollama, LM Studio) that didn't load or ran out of memory (#107). Before E28: Ollama's
       // "timed out waiting for llama runner to start" isn't the internet.
-      ['E2A', /failed to load model|error loading model|model (?:is )?unloaded|no models? (?:are )?loaded|llama runner|requires more system memory|out of (?:video |device )?memory|insufficient memory/i, () => "The model didn't load. Check its app or pick a smaller one.", false, 'model'],
-      ['E27', /overloaded|\b5(?:0[0234]|29)\b|service unavailable|bad gateway|internal server error/i, (c) => `${c.who} is having trouble right now. Try again soon.`],
-      ['E28', NET, (c) => `Can't reach ${c.who}. Check your internet.`],
+      ['E2A', /failed to load model|error loading model|model (?:is )?unloaded|no models? (?:are )?loaded|llama runner|requires more system memory|out of (?:video |device )?memory|insufficient memory/i, () => 'Le modèle n’a pas chargé. Prends-en un plus petit.', false, 'model'],
+      ['E27', /overloaded|\b5(?:0[0234]|29)\b|service unavailable|bad gateway|internal server error/i, (c) => `${c.who} a un problème en ce moment. Réessaie bientôt.`],
+      ['E28', NET, (c) => `${c.who} ne répond pas. Vérifie Internet.`],
       // The provider's own filter cut the answer off (Anthropic: "Output blocked by content filtering policy").
-      ['E29', /content.?filter|content (?:management )?policy|blocked by .{0,30}(?:filter|policy)/i, (c) => `${c.who}'s filter stopped that answer. Ask another way.`],
+      ['E29', /content.?filter|content (?:management )?policy|blocked by .{0,30}(?:filter|policy)/i, (c) => `Le filtre de ${c.who} a bloqué la réponse. Reformule.`],
     ],
   },
   key: {
     guide: true,
     code: 'E30',
-    unknown: () => "That key didn't save (E30). Try again.",
+    unknown: () => 'Clé non enregistrée (E30). Réessaie.',
     known: [
-      ['E31', /secret-tool isn't installed/i, () => 'Install secret-tool (libsecret), then try again.'],
-      ['E32', /keyring|keychain|could not protect the key|secret service/i, (c) => (c.store ? `${c.store} didn't save the key. Try again.` : "The key didn't save safely. Try again."), true],
-      ['E33', /\b40[13]\b|unauthori[sz]ed|(?:invalid|incorrect|bad).{0,6}(?:api.?)?key|refused/i, () => "That key didn't work. Copy it again and retry."],
-      ['E34', DISK_FULL, () => 'Not enough disk space to save the key. Free some up.'],
-      ['E35', NO_ACCESS, () => "The key didn't save to disk. Try again.", true],
-      ['E36', NET, () => "Can't check the key. Check your internet."],
+      ['E31', /secret-tool isn't installed/i, () => 'Installe secret-tool (libsecret), puis réessaie.'],
+      ['E32', /keyring|keychain|could not protect the key|secret service/i, (c) => 'Clé non enregistrée. Réessaie.', true],
+      ['E33', /\b40[13]\b|unauthori[sz]ed|(?:invalid|incorrect|bad).{0,6}(?:api.?)?key|refused/i, () => 'Cette clé n’a pas marché. Recopie-la et réessaie.'],
+      ['E34', DISK_FULL, () => 'Disque plein : libère de la place pour la clé.'],
+      ['E35', NO_ACCESS, () => 'La clé n’est pas enregistrée. Réessaie.', true],
+      ['E36', NET, () => 'Clé impossible à vérifier. Vérifie Internet.'],
     ],
   },
   update: {
     code: 'E40',
-    unknown: () => "The update didn't work (E40). Try again later.",
+    unknown: () => 'La mise à jour a échoué (E40). Réessaie plus tard.',
     known: [
-      ['E41', /signature|minisign/i, () => "The update didn't pass its safety check. Try again later.", true],
-      ['E42', DISK_FULL, () => 'Not enough disk space for the update. Free some up.'],
-      ['E43', NO_ACCESS, () => "I couldn't replace the app. Reinstall it from GitHub.", true],
-      ['E44', /valid release JSON|platform .{0,40}not found|\b404\b/i, () => "Couldn't check for updates. Check your internet."],
-      ['E45', NET, () => "The update didn't download. Check your internet."],
+      ['E41', /signature|minisign/i, () => 'Mise à jour refusée par le contrôle. Réessaie plus tard.', true],
+      ['E42', DISK_FULL, () => 'Disque plein : libère de la place pour la mise à jour.'],
+      ['E43', NO_ACCESS, () => 'Je n’ai pas pu remplacer l’appli. Réinstalle-la.', true],
+      ['E44', /valid release JSON|platform .{0,40}not found|\b404\b/i, () => 'Mises à jour impossibles à vérifier. Vérifie Internet.'],
+      ['E45', NET, () => 'La mise à jour n’a pas été téléchargée. Vérifie Internet.'],
     ],
   },
   hearing: {
     code: 'E50',
-    unknown: () => "I couldn't hear that (E50). Try again.",
+    unknown: () => 'Je n’ai pas pu écouter (E50). Réessaie.',
     known: [
-      ['E51', /onnx|parakeet|voice model|model (?:file|load|missing|not found)/i, () => "My voice model didn't load. Restart Jarvis.", true],
-      ['E52', NET, () => 'Speech recognition needs the internet. Try again.'],
+      ['E51', /onnx|parakeet|voice model|model (?:file|load|missing|not found)/i, () => 'Mon modèle vocal n’a pas chargé. Redémarre Jarvis.', true],
+      ['E52', NET, () => 'La reconnaissance vocale a besoin d’Internet. Réessaie.'],
     ],
   },
   screen: {
     code: 'E60',
-    unknown: () => "That screenshot didn't work (E60). Try again.",
+    unknown: () => 'La capture d’écran a échoué (E60). Réessaie.',
     known: [
-      ['E61', /screen recording|not authori[sz]ed|permission|denied/i, () => 'I need Screen Recording permission for that.'],
-      ['E62', /timed? ?out|didn't answer/i, () => 'The screenshot took too long. Try again.'],
+      ['E61', /screen recording|not authori[sz]ed|permission|denied/i, () => 'Il me faut l’autorisation d’enregistrer l’écran.'],
+      ['E62', /timed? ?out|didn't answer/i, () => 'La capture d’écran a pris trop de temps. Réessaie.'],
     ],
   },
   diagnostics: {
     code: 'E70',
-    unknown: () => "The diagnostics file didn't save (E70). Try again.",
+    unknown: () => 'Diagnostic non enregistré (E70). Réessaie.',
     known: [
-      ['E71', DISK_FULL, () => 'Not enough disk space for the diagnostics file.'],
-      ['E72', NO_ACCESS, () => "I couldn't write the diagnostics file there."],
+      ['E71', DISK_FULL, () => 'Disque plein : pas de place pour le diagnostic.'],
+      ['E72', NO_ACCESS, () => 'Je ne peux pas écrire le diagnostic à cet endroit.'],
     ],
   },
 };
@@ -111,8 +112,8 @@ const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // A long name would wrap the row: say the line without one.
 const limit = (a, copy) => (!a.guide ? MAX_LINE : copy ? GUIDE_LINKED : GUIDE_LINE);
 const fitter = (ctx) => {
-  const c = { who: name(ctx.who, 'the AI'), store: name(ctx.store, '') };
-  return (line, max) => { const t = line(c); return upper(t.length <= max ? t : line({ who: 'the AI', store: '' })); };
+  const c = { who: name(ctx.who, 'l’IA'), store: name(ctx.store, '') };
+  return (line, max) => { const t = line(c); return upper(t.length <= max ? t : line({ who: 'l’IA', store: '' })); };
 };
 
 const FIELDS = ['code', 'reason', 'status', 'detail', 'returning', 'retried', 'callbackToExchangeMs'];

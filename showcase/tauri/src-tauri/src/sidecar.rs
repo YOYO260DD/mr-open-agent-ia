@@ -55,6 +55,8 @@ pub(crate) fn spawn_sidecar(app: &AppHandle) {
     cmd.arg(&script)
         .env("JARVIS_VERSION", app.package_info().version.to_string())
         .env("JARVIS_HANDS", helper_binary("jarvis-hands").map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())
+        // "1": this processor can't run the voice helper, so the sidecar says so instead of offering it.
+        .env("JARVIS_OLD_CPU", if crate::voice::old_cpu() { "1" } else { "" })
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(stderr);

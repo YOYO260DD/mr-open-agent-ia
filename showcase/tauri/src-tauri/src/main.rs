@@ -251,6 +251,32 @@ fn exclude_from_capture(w: &WebviewWindow) {
     }
 }
 
+/// Windows: the "Text size" accessibility setting (Settings > Accessibility > Text size) as a factor, 1.0 when unset
+/// and on other systems. WebView2 folds it into the page's devicePixelRatio, but the window's scale factor leaves it
+/// out, so page px are physical px / (scale x this). Read once.
+/// shortcut: a text size changed while Jarvis runs applies after a restart; watch WM_SETTINGCHANGE if that matters.
+fn text_scale() -> f64 {
+    static T: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *T.get_or_init(|| {
+        #[cfg(target_os = "windows")]
+        {
+            #[link(name = "advapi32")]
+            extern "system" {
+                fn RegGetValueW(key: isize, sub: *const u16, value: *const u16, flags: u32, ty: *mut u32, data: *mut u32, len: *mut u32) -> i32;
+            }
+            let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+            let (sub, value) = (wide(r"Software\Microsoft\Accessibility"), wide("TextScaleFactor"));
+            let (mut data, mut len) = (0u32, 4u32);
+            // HKEY_CURRENT_USER, RRF_RT_REG_DWORD.
+            let ok = unsafe { RegGetValueW(0x8000_0001u32 as i32 as isize, sub.as_ptr(), value.as_ptr(), 0x10, std::ptr::null_mut(), &mut data, &mut len) } == 0;
+            if ok && (100..=225).contains(&data) {
+                return data as f64 / 100.0;
+            }
+        }
+        1.0
+    })
+}
+
 /// Cursor entered or left something clickable: flip click-through.
 #[tauri::command]
 fn set_hot(window: WebviewWindow, hot: bool) {
@@ -373,6 +399,9 @@ fn set_typing(app: AppHandle, window: WebviewWindow, on: bool) {
 
 /// Runs the voice helper in a one-shot permission mode and returns what it printed.
 fn helper_perms(args: &[&str]) -> Value {
+    if voice::old_cpu() {
+        return json!({ "type": "perms", "unsupported": true, "old_cpu": true });
+    }
     let Some(bin) = voice_binary() else { return json!({ "type": "perms", "unsupported": true }) };
     let out = hide_console(&mut Command::new(bin)).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output();
     out.ok()
@@ -643,6 +672,7 @@ fn intro_at_tray(app: &AppHandle, tray: Option<tauri::Rect>, text: &str) {
     });
     for w in &overlays {
         let (Ok(pos), Ok(size), Ok(scale)) = (w.inner_position(), w.inner_size(), w.scale_factor()) else { continue };
+        let scale = scale * text_scale();
         let (x0, y0, x1) = (pos.x as f64, pos.y as f64, pos.x as f64 + size.width as f64);
         let x = match point {
             Some((px, py)) if px >= x0 && px < x1 && py >= y0 - 50.0 && py < y0 + size.height as f64 => (px - x0) / scale,
@@ -1117,6 +1147,8 @@ fn build_overlays(app: &AppHandle) -> tauri::Result<()> {
         #[cfg(target_os = "linux")]
         if unmanaged {
             linux::set_unmanaged(&w, true, false);
+        } else {
+            linux::stay_unmaximized(&w);
         }
         #[cfg(target_os = "macos")]
         full_frame_rate(&w);
@@ -1333,17 +1365,17 @@ fn notch_js(_x: f64, _w: f64, _h: f64) -> String {
 /// Edges of a monitor covered by the menu bar, Dock or taskbar, in CSS px, as a JS call.
 /// On macOS it also carries the camera notch (see notch_js), or null.
 fn safe_js(mon: &tauri::Monitor) -> String {
-    let s = mon.scale_factor();
+    let (s, t) = (mon.scale_factor(), text_scale());
     let (p, z, wa) = (mon.position(), mon.size(), mon.work_area());
-    let top = (wa.position.y - p.y).max(0) as f64 / s;
-    let left = (wa.position.x - p.x).max(0) as f64 / s;
-    let bottom = ((p.y + z.height as i32) - (wa.position.y + wa.size.height as i32)).max(0) as f64 / s;
-    let right = ((p.x + z.width as i32) - (wa.position.x + wa.size.width as i32)).max(0) as f64 / s;
+    let top = (wa.position.y - p.y).max(0) as f64 / s / t;
+    let left = (wa.position.x - p.x).max(0) as f64 / s / t;
+    let bottom = ((p.y + z.height as i32) - (wa.position.y + wa.size.height as i32)).max(0) as f64 / s / t;
+    let right = ((p.x + z.width as i32) - (wa.position.x + wa.size.width as i32)).max(0) as f64 / s / t;
     // origin: this screen's top-left in global points, so the page can place things given in screen
-    // coordinates (like the window being captured).
+    // coordinates (like the window being captured). k: page px per point (Windows text size), for the same.
     let (ox, oy) = (p.x as f64 / s, p.y as f64 / s);
     let notch = notch_js(ox, z.width as f64 / s, z.height as f64 / s);
-    format!("window.__jarvisSafe&&__jarvisSafe({{top:{top:.0},left:{left:.0},bottom:{bottom:.0},right:{right:.0},ox:{ox:.0},oy:{oy:.0},notch:{notch}}})")
+    format!("window.__jarvisSafe&&__jarvisSafe({{top:{top:.0},left:{left:.0},bottom:{bottom:.0},right:{right:.0},ox:{ox:.0},oy:{oy:.0},k:{k},notch:{notch}}})", k = 1.0 / t)
 }
 
 /// A screen as the overlays were laid out for it: where it is and its size (physical pixels), and its scale.
@@ -1456,7 +1488,7 @@ fn pump_cursor(app: AppHandle) {
                             (cur.0 - o.x, cur.1 - o.y)
                         };
                         #[cfg(not(target_os = "macos"))]
-                        let (x, y) = ((cur.0 - pos.x as f64) / scale, (cur.1 - pos.y as f64) / scale);
+                        let (x, y) = ((cur.0 - pos.x as f64) / scale / text_scale(), (cur.1 - pos.y as f64) / scale / text_scale());
                         let _ = w.eval(format!("window.__jarvisClick&&__jarvisClick({x:.1},{y:.1},{t:.1})"));
                     }
                 }
@@ -1499,7 +1531,7 @@ fn pump_cursor(app: AppHandle) {
                 (cur.0 - o.x, cur.1 - o.y)
             };
             #[cfg(not(target_os = "macos"))]
-            let (x, y) = ((cur.0 - pos.x as f64) / scale, (cur.1 - pos.y as f64) / scale);
+            let (x, y) = ((cur.0 - pos.x as f64) / scale / text_scale(), (cur.1 - pos.y as f64) / scale / text_scale());
             if sent.get(&label) == Some(&(x, y)) {
                 continue;
             }
@@ -1821,7 +1853,7 @@ fn handle_sidecar(app: &AppHandle, msg: Value) {
             to_sidecar(app, &json!({ "type": "clipboard_done", "id": msg.get("id"), "ok": msg.get("text").is_some_and(Value::is_string) }));
         }
         // Live mode (a Gemini Live call, switched on by voice_config's live): live_capture streams the open call's mic
-        // (echo-cancelled 16 kHz PCM, back as live_pcm). macOS helper only.
+        // (16 kHz PCM, back as live_pcm). Supported by the macOS and Windows voice helpers.
         Some("live_capture") => to_voice(app, &json!({ "cmd": "live_capture", "on": msg.get("on").and_then(Value::as_bool) == Some(true) })),
         // "Fixe" placement on (to the main screen, and stay there) or off (follow the cursor's screen again).
         Some("fixed") => {

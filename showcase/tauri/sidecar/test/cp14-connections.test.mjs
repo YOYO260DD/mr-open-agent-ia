@@ -28,6 +28,7 @@ process.env.JARVIS_HANDS = handsFake;
 
 const { startFakeMcp } = await import('./fakemcpserver.mjs');
 const { createMcp, createMcpTools } = await import('../mcp.mjs');
+const LIVE = (await import('../platform.mjs')).canLive(process.platform); // elsewhere a Live pick is refused (livesupport.test.mjs)
 const { checkMcpCall, isYes } = await import('../safety.mjs');
 const { DIR, flushWrites } = await import('../store.mjs');
 
@@ -47,7 +48,7 @@ const T = toolsOf(mcp);
   const out = await T.add_connection.execute({ name: 'notes', url: server.url });
   assert.equal(out, 'Connected notes: 2 tools. Use connection_tools to see them. It shows on the Abilities page\'s Connections tab.', 'CP-14 connect');
   assert.equal(asked.length, 1, 'CP-14 asked once before connecting');
-  assert.match(asked[0].placeholder, new RegExp(`^Connect notes\\? Connect to http://127\\.0\\.0\\.1:\\d+/mcp$`));
+  assert.match(asked[0].placeholder, new RegExp(`^Connecter notes \\? Adresse : http://127\\.0\\.0\\.1:\\d+/mcp$`));
   await flushWrites();
   assert.equal(JSON.parse(fs.readFileSync(path.join(DIR, 'mcp.json'), 'utf8')).mcpServers.notes.url, server.url, 'CP-14 saved');
   assert.deepEqual(mcp.status().find((s) => s.name === 'notes'), { name: 'notes', remote: true, where: server.url, enabled: true, state: 'connected', toolCount: 2, error: null });
@@ -85,6 +86,92 @@ const T = toolsOf(mcp);
   assert.ok([...kept.values()].includes('Bearer tok-cp14-secret'), 'CP-14 key in the secret store');
   assert.match(JSON.stringify(await T.use_connection.execute({ server: 'locked', tool: 'search_notes', args: '{"q":"x"}' })), /via search_notes/);
   await locked.close();
+}
+
+// ---------- #96: a server that connects and lists its tools, then refuses every call until there's a sign-in ----------
+{
+  const row = (m, name) => m.status().find((s) => s.name === name);
+  let changed = 0;
+  const m = createMcp({ secrets, paths, onChange: () => changed++ }), M = toolsOf(m);
+  const call = (server) => M.use_connection.execute({ server, tool: 'search_notes', args: '{"q":"x"}' });
+
+  // gg's client only signs in to servers that aren't on this computer, so these two get made-up https addresses that
+  // fetch sends to the fake ones here.
+  const realFetch = globalThis.fetch, hosts = {};
+  globalThis.fetch = (u, init) => { const at = new URL(String(u?.url ?? u)); return realFetch(hosts[at.origin] ? new URL(at.pathname + at.search, hosts[at.origin]) : u, init); };
+  const remote = async (origin, lazyAuth, more = {}) => { const s = await startFakeMcp({ lazyAuth, origin, ...more }); hosts[origin] = s.url; return { ...s, url: `${origin}/mcp` }; };
+
+  // Gmail's case: its sign-in service doesn't let apps register, so there's no sign-in to offer.
+  const google = await remote('https://gmail.example.com', 'no-register');
+  answers = ['yes'];
+  assert.match(await M.add_connection.execute({ name: 'gmail', url: google.url }), /^Connected gmail/, 'nothing wrong to see until a call');
+  await assert.rejects(call('gmail'), (e) => /only lets registered apps sign in/.test(e.message) && /takes a key/.test(e.message) && !/dynamic client/.test(e.message));
+  assert.equal(row(m, 'gmail').state, 'error', 'not shown as connected any more');
+  assert.match(row(m, 'gmail').error, /only lets registered apps sign in/);
+  assert.equal(changed, 1, 'the panel is told');
+  assert.match(m.liveText(), /- gmail: not working: [^\n]*takes a key\. Only a call was refused/, 'the model is told, in full');
+  assert.match(await M.connection_tools.execute({ server: 'gmail' }), /search_notes/, 'its tools are still there: it may be just the one');
+
+  // One that can be signed in to says so, with the Sign in button's state.
+  const lazy = await remote('https://lazy.example.com', 'register');
+  await m.add({ name: 'lazy', url: lazy.url });
+  await assert.rejects(call('lazy'), /for want of a sign-in[^]*Connections tab/);
+  assert.equal(row(m, 'lazy').state, 'needs-login');
+  // Signing in that never opened a page (the server lets anyone connect) isn't a sign-in.
+  await assert.rejects(m.login('lazy', () => {}), /didn't ask for a sign-in/);
+  assert.equal(row(m, 'lazy').state, 'needs-login');
+
+  // One refused tool doesn't stop the others, and the status follows the last call.
+  const some = await remote('https://some.example.com', 'register', { guard: (tool) => tool === 'delete_note' });
+  await m.add({ name: 'some', url: some.url });
+  await assert.rejects(call('some'), /for want of a sign-in/);
+  assert.equal(row(m, 'some').state, 'needs-login');
+  await (await m.tool('some', 'delete_note')).execute({ id: '1' });
+  assert.equal(row(m, 'some').state, 'connected');
+
+  // Signed in, the token runs out and the sign-in service is down for a moment: the client says only "Unauthorized".
+  // Nothing is kept, the next call works, and so does Sign in, though no page opens.
+  const good = new Set(['old']);
+  let down = true;
+  const blip = await remote('https://blip.example.com', 'register', { guard: (_, t) => good.has(t), oauth: () => (down ? [503, {}] : (good.add('new'), [200, { access_token: 'new', token_type: 'Bearer', refresh_token: 'r' }])) });
+  const authFile = path.join(os.homedir(), '.gg', 'mcp-auth.json');
+  const signIn = () => { fs.mkdirSync(path.dirname(authFile), { recursive: true }); fs.writeFileSync(authFile, JSON.stringify({ version: 1, servers: { blip: { clientInformation: { client_id: 'c', redirect_uris: [] }, tokens: { access_token: 'old', token_type: 'Bearer', refresh_token: 'r' } } } })); };
+  signIn();
+  await m.add({ name: 'blip', url: blip.url });
+  await call('blip');
+  for (const how of ['call', 'sign in']) {
+    signIn(); good.clear(); down = true;
+    await assert.rejects(call('blip'), /for want of a sign-in/, how);
+    assert.equal(row(m, 'blip').state, 'needs-login');
+    await flushWrites();
+    assert.doesNotMatch(fs.readFileSync(path.join(DIR, 'mcp.json'), 'utf8'), /"authFailed": *"login"/, 'nothing kept for a sign-in');
+    down = false;
+    if (how === 'sign in') { let opened = false; await m.login('blip', () => { opened = true; }); assert.equal(opened, false); assert.equal(row(m, 'blip').state, 'connected'); }
+    await call('blip');
+    assert.equal(row(m, 'blip').state, 'connected', how);
+  }
+  // A sign-in taken back for good shows too, in Google's words for it.
+  signIn(); good.clear(); down = false;
+  const revoked = await remote('https://revoked.example.com', 'register', { oauth: () => [400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' }] });
+  fs.writeFileSync(authFile, fs.readFileSync(authFile, 'utf8').replace('"blip"', '"revoked"'));
+  await m.add({ name: 'revoked', url: revoked.url });
+  await assert.rejects(call('revoked'), /for want of a sign-in/);
+  assert.equal(row(m, 'revoked').state, 'needs-login');
+  for (const n of ['some', 'blip', 'revoked']) await m.remove(n);
+  for (const s of [some, blip, revoked]) await s.close();
+
+  // After a restart, only what no sign-in can fix is still marked; switching it off and on again clears that.
+  await flushWrites();
+  const next = createMcp({ secrets, paths });
+  await next.ready();
+  assert.deepEqual(['gmail', 'lazy', 'notes'].map((n) => row(next, n).state), ['error', 'connected', 'connected']);
+  await assert.rejects((await next.tool('gmail', 'search_notes')).execute({ q: 'x' }), /only lets registered apps/, 'still marked, never blocked');
+  await next.setEnabled('gmail', false); await next.setEnabled('gmail', true);
+  assert.equal(row(next, 'gmail').state, 'connected', 'switched on again: tried afresh');
+  for (const n of ['gmail', 'lazy']) await next.remove(n);
+  await m.dispose(); await next.dispose(); await google.close(); await lazy.close();
+  globalThis.fetch = realFetch;
+  console.log('CP-14 mcp refused sign-in ok');
 }
 
 // ---------- CP-14 MCP failure paths: nothing saved, nothing started ----------
@@ -168,25 +255,25 @@ function startSidekick(home) {
 
   // Live picked in setup: the helper is told, and a restarted helper (voice_ready) gets the settings again.
   sk.send({ type: 'ob_voicemode', mode: 'live' });
-  assert.equal((await sk.next((m) => m.type === 'voice_config' && m.live === true)).live, true, 'CP-14 voice mode reaches the helper');
+  if (LIVE) assert.equal((await sk.next((m) => m.type === 'voice_config' && m.live === true)).live, true, 'CP-14 voice mode reaches the helper');
   if (process.platform === 'darwin') {
     sk.send({ type: 'ob_wake', on: true });
     assert.equal((await sk.next((m) => m.type === 'voice_config' && m.wake === true)).live, true, 'CP-14 wake word reaches the helper');
   }
   sk.send({ type: 'voice_ready' });
   const again = await sk.next((m) => m.type === 'voice_config');
-  assert.equal(again.live, true, 'CP-14 a restarted helper gets the live mode back');
+  assert.equal(again.live, LIVE, 'CP-14 a restarted helper gets the live mode back');
   // Key failure path: an unknown mode changes nothing.
   sk.send({ type: 'ob_voicemode', mode: 'bogus' });
   sk.send({ type: 'voice_ready' });
-  assert.equal((await sk.next((m) => m.type === 'voice_config')).live, true, 'CP-14 unknown mode ignored');
+  assert.equal((await sk.next((m) => m.type === 'voice_config')).live, LIVE, 'CP-14 unknown mode ignored');
 
   // Computer control: "Allow File Edits & Commands" from the menu is saved, and the hands helper runs only with it on.
   sk.send({ type: 'set_actions', on: true });
   const cfgPath = path.join(home, 'data', 'Jarvis', 'Data', 'settings.json');
   for (let i = 0; i < 100 && !(fs.existsSync(cfgPath) && JSON.parse(fs.readFileSync(cfgPath, 'utf8')).allowActions === true); i++) await new Promise((r) => setTimeout(r, 50));
   assert.equal(JSON.parse(fs.readFileSync(cfgPath, 'utf8')).allowActions, true, 'CP-14 allowActions saved');
-  assert.equal(JSON.parse(fs.readFileSync(cfgPath, 'utf8')).voiceMode, 'live', 'CP-14 voiceMode saved');
+  assert.equal(JSON.parse(fs.readFileSync(cfgPath, 'utf8')).voiceMode === 'live', LIVE, 'CP-14 voiceMode saved');
   await sk.stop();
   console.log('CP-14 voice config ok');
 }
